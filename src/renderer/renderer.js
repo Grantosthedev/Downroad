@@ -2747,7 +2747,7 @@ async function handleInstantInstagramDownload(url) {
         downloadBtn.classList.add('kick');
         downloadBtn.addEventListener('animationend', () => downloadBtn.classList.remove('kick'), { once: true });
       } catch (err) {
-        showStatus('error', err.message || t('Download crashed and burned, you buffoon. Try again.'));
+        showStatus('error', userFacingIpcError(err, t('Download crashed and burned, you buffoon. Try again.')));
       }
       return;
     }
@@ -2842,7 +2842,7 @@ async function handleDownload() {
       downloadBtn.addEventListener('animationend', () => downloadBtn.classList.remove('kick'), { once: true });
       if (!state.queueOpen) openQueue();
     } catch (err) {
-      showStatus('error', err.message || t('Download crashed and burned, you buffoon. Try again.'));
+      showStatus('error', userFacingIpcError(err, t('Download crashed and burned, you buffoon. Try again.')));
     }
     return;
   }
@@ -2923,7 +2923,7 @@ async function handleDownload() {
         downloadBtn.addEventListener('animationend', () => downloadBtn.classList.remove('kick'), { once: true });
         if (!state.queueOpen) openQueue();
       } catch (err) {
-        showStatus('error', err.message || t('Download crashed and burned, you buffoon. Try again.'));
+        showStatus('error', userFacingIpcError(err, t('Download crashed and burned, you buffoon. Try again.')));
       }
       return;
     }
@@ -3016,7 +3016,7 @@ async function handleDownload() {
     downloadBtn.addEventListener('animationend', () => downloadBtn.classList.remove('kick'), { once: true });
     if (!state.queueOpen) openQueue();
   } catch (err) {
-    showStatus('error', err.message || t('Download crashed and burned, you buffoon. Try again.'));
+    showStatus('error', userFacingIpcError(err, t('Download crashed and burned, you buffoon. Try again.')));
   }
 }
 

@@ -50,8 +50,14 @@ const SENSITIVE_KEY = /(?:^|_)(?:url|uri|path|filepath|clipboard|history|project
 const URL_PATTERN = /\bhttps?:\/\/[^\s"'<>]+/gi;
 const FILE_URL_PATTERN = /\bfile:\/\/\/[^\s"'<>]+/gi;
 const MAC_USER_PATTERN = /\/Users\/[^/\s]+/g;
+const MAC_VOLUME_PATTERN = /\/Volumes\/[^/]+/g;
 const UNIX_HOME_PATTERN = /\/home\/[^/\s]+/g;
 const WINDOWS_USER_PATTERN = /[A-Za-z]:\\Users\\[^\\\s]+/g;
+// Folder and file names can hold spaces and video titles, so a path runs to the next quote or line end.
+const USER_PATH_PATTERN = /\/(?:Users|Volumes|home)\/[^'"\n]*/g;
+const QUOTED_PATH_PATTERN = /(['"])(?:\/|~\/|[A-Za-z]:\\)[^'"\n]*\1/g;
+const TITLE_ATTRIBUTE_PATTERN = /\[title=\\?"[^"]*(?:"\]?)?/g;
+const MEDIA_ID_PATTERN = /\[((?:youtube|instagram|tiktok)(?::[\w-]+)?|info)\] [\w-]+: /gi;
 
 let sentry = null;
 
@@ -66,7 +72,8 @@ function errorMessage(error) {
 }
 
 function classifyError(error) {
-  const message = errorMessage(error);
+  // A folder named "Private Sessions" must not make a real failure look like a private video.
+  const message = errorMessage(error).replace(QUOTED_PATH_PATTERN, '').replace(USER_PATH_PATTERN, '');
   if (EXPECTED_ERROR_PATTERNS.some(pattern => pattern.test(message))) return 'expected';
   if (PLATFORM_ERROR_PATTERNS.some(pattern => pattern.test(message))) return 'platform';
   return 'bug';
@@ -82,9 +89,10 @@ function scrubString(value) {
   return value
     .replace(FILE_URL_PATTERN, '[Filtered file URL]')
     .replace(URL_PATTERN, '[Filtered URL]')
-    .replace(MAC_USER_PATTERN, '/Users/[Filtered]')
-    .replace(UNIX_HOME_PATTERN, '/home/[Filtered]')
-    .replace(WINDOWS_USER_PATTERN, 'C:\\Users\\[Filtered]');
+    .replace(TITLE_ATTRIBUTE_PATTERN, '[title="[Filtered]"]')
+    .replace(USER_PATH_PATTERN, '[Filtered path]')
+    .replace(WINDOWS_USER_PATTERN, 'C:\\Users\\[Filtered]')
+    .replace(MEDIA_ID_PATTERN, '[$1] [Filtered ID]: ');
 }
 
 function scrubValue(value, key = '', depth = 0) {
@@ -95,6 +103,7 @@ function scrubValue(value, key = '', depth = 0) {
     if (key === 'filename') {
       return value
         .replace(MAC_USER_PATTERN, '/Users/[Filtered]')
+        .replace(MAC_VOLUME_PATTERN, '/Volumes/[Filtered]')
         .replace(UNIX_HOME_PATTERN, '/home/[Filtered]')
         .replace(WINDOWS_USER_PATTERN, 'C:\\Users\\[Filtered]');
     }
