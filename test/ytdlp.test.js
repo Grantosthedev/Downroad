@@ -11,8 +11,44 @@ const {
   chooseInstagramVideoUrl,
   contextualizeDiagnosis,
   diagnoseYtdlpError,
+  findConflictingDownload,
+  removePartialDownloadFiles,
   youtubeRuntimeArgs,
 } = require('../src/ytdlp');
+
+test('classifies a dropped connection as an interrupted download', () => {
+  const diagnosis = diagnoseYtdlpError('ERROR: [download] Got error: 19739 bytes read, 10323569 more expected. Giving up after 5 retries');
+  assert.equal(diagnosis.code, 'incomplete_download');
+  assert.match(diagnosis.message, /Check your connection/);
+});
+
+test('finds downloads that would share a file in the same folder', () => {
+  const active = new Map([
+    ['running', { options: { url: 'https://youtu.be/a', outputPath: '/clips', title: 'Great: Video' } }],
+    ['no-options', {}],
+  ]);
+  const find = (options) => findConflictingDownload(active, options);
+
+  assert.equal(find({ url: 'https://youtu.be/a', outputPath: '/clips/', title: null }), 'running');
+  assert.equal(find({ url: 'https://youtu.be/b', outputPath: '/clips', title: 'GREAT: VIDEO' }), 'running');
+  assert.equal(find({ url: 'https://youtu.be/a', outputPath: '/other', title: 'Great: Video' }), null);
+  assert.equal(find({ url: 'https://youtu.be/b', outputPath: '/clips', title: 'Another Video' }), null);
+  assert.equal(find({ url: 'https://youtu.be/b', outputPath: '/clips', title: null }), null);
+});
+
+test('removes only the partial files of the cancelled download', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'downroad-partials-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const own = ['a.f137.mp4.part', 'a.f137.mp4.ytdl', 'a.f137.mp4.part-Frag1', 'a.f140.m4a.part'];
+  const others = ['other.f137.mp4.part', 'other.mp4.ytdl', 'a.f137.mp4', 'a.f137.mp4.partner', 'finished.mp4'];
+  for (const file of [...own, ...others]) fs.writeFileSync(path.join(dir, file), '');
+
+  removePartialDownloadFiles([path.join(dir, 'a.f137.mp4'), path.join(dir, 'a.f140.m4a')]);
+
+  assert.deepEqual(fs.readdirSync(dir).sort(), [...others].sort());
+  assert.doesNotThrow(() => removePartialDownloadFiles());
+  assert.doesNotThrow(() => removePartialDownloadFiles([path.join(dir, 'missing-dir', 'a.mp4')]));
+});
 
 function executable(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'downroad-deno-'));

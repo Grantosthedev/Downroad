@@ -21,7 +21,7 @@ const fs = require('fs');
 const crypto = require('crypto');
 const Store = require('electron-store');
 const { selectAppUpdateState } = require('./app-update-state');
-const { fetchVideoInfo, startDownload, fetchCarouselVideos, fetchInstagramMediaViaYtdlp, cleanStaleYtdlpTemp } = require('./ytdlp');
+const { fetchVideoInfo, findConflictingDownload, removePartialDownloadFiles, startDownload, fetchCarouselVideos, fetchInstagramMediaViaYtdlp, cleanStaleYtdlpTemp } = require('./ytdlp');
 const { initializeYtdlp, updateYtdlp, getCurrentYtdlpVersion, checkAppUpdate, checkYtdlpUpdate, ensureYtdlpFresh } = require('./updater');
 const { nextEngineReadinessError } = require('./ytdlp-readiness');
 const { validateDenoRuntime } = require('./runtime-readiness');
@@ -485,6 +485,14 @@ ipcMain.handle('start-download', async (event, options) => {
     platform,
   };
 
+  if (findConflictingDownload(activeDownloads, downloadOptions)) {
+    throw new Error(nt(
+      'Already downloading this to that goddamn folder. Wait for it to finish.',
+      'This is already downloading to that folder. Wait for it to finish.',
+      'YOU ALREADY STARTED THIS IN THAT FOLDER, YOU IMPATIENT CLOWN. WAIT FOR IT TO FINISH.',
+    ));
+  }
+
   let recoveryAttempted = false;
   let tiktokRecoveryAttempts = 0;
   let proc = null;
@@ -604,7 +612,7 @@ ipcMain.handle('start-download', async (event, options) => {
         }
       } catch { /* history/notification must never block the completion event */ }
       },
-      (errorMsg, diagnosis) => {
+      (errorMsg, diagnosis, failure) => {
       const entry = activeDownloads.get(downloadId);
       const wasCancelled = entry?.cancelled;
 
@@ -665,14 +673,7 @@ ipcMain.handle('start-download', async (event, options) => {
       activeDownloads.delete(downloadId);
 
       if (wasCancelled) {
-        try {
-          const files = fs.readdirSync(downloadPath);
-          for (const file of files) {
-            if (file.endsWith('.part') || file.endsWith('.ytdl')) {
-              fs.unlinkSync(path.join(downloadPath, file));
-            }
-          }
-        } catch { /* ignore cleanup errors */ }
+        removePartialDownloadFiles(failure?.destinations);
 
         if (mainWindow && !mainWindow.isDestroyed()) {
           mainWindow.webContents.send('download-cancelled', { id: downloadId });

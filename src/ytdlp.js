@@ -54,7 +54,7 @@ const ERROR_RULES = [
   { code: 'unavailable', pattern: /video.*(?:unavailable|removed|deleted|not exist)|content.*not available|currently unavailable/i, message: 'This video is unavailable or has been removed.' },
   { code: 'invalid_url', pattern: /is not a valid URL|no video/i, message: 'Please enter a valid URL.' },
   { code: 'certificate_error', pattern: /certificate verify failed|SSL/i, message: 'SSL certificate error. Check your network or try disabling VPN/proxy.' },
-  { code: 'incomplete_download', pattern: /Incomplete data|incomplete read/i, message: 'Download was interrupted. Check your connection and try again.' },
+  { code: 'incomplete_download', pattern: /Incomplete data|incomplete read|\d+ bytes read, \d+ more expected/i, message: 'Download was interrupted. Check your connection and try again.' },
   { code: 'platform_unreachable', pattern: /unable to download webpage/i, message: 'Couldn\'t reach the platform. Check your internet or update the download engine.' },
   { code: 'engine_corrupt', pattern: /Got error.*Traceback|ModuleNotFoundError|ImportError/i, message: 'The download engine is corrupted or incompatible. Update it in Settings.' },
 ];
@@ -394,6 +394,7 @@ function parseOutputLine(line, state, onProgress) {
   const destMatch = trimmed.match(/Destination:\s*(.+)/);
   if (destMatch) {
     state.lastFile = destMatch[1];
+    state.destinations?.add(destMatch[1]);
     const basename = destMatch[1].split('/').pop().replace(/\.[^.]+$/, '');
     if (basename) onProgress({ percent: 0, speed: '', eta: '', title: basename });
     return;
@@ -638,7 +639,7 @@ function startDownload(options, onProgress, onComplete, onError) {
 
   const MAX_STDERR = 10 * 1024;
   let stderrBuf = '';
-  const parseState = { lastFile: '', lastPercent: 0, lastOutputTime: Date.now() };
+  const parseState = { lastFile: '', lastPercent: 0, lastOutputTime: Date.now(), destinations: new Set() };
 
   const parseLine = (line) => {
     const t = line.trim();
@@ -684,14 +685,17 @@ function startDownload(options, onProgress, onComplete, onError) {
       const diagnosis = contextualizeDiagnosis(diagnoseYtdlpError(stderrBuf));
       const error = new Error(diagnosis.message);
       error.code = diagnosis.code;
-      reportYtdlpFailure(error, {
-        phase: 'download',
-        platform: options.platform,
-        quality: options.quality,
-        stderr: stderrBuf,
-        diagnosis,
-      });
-      onError(error.message, diagnosis);
+      // proc.killed means Downroad stopped this itself (cancel or quit), so it is not a failure.
+      if (!proc.killed) {
+        reportYtdlpFailure(error, {
+          phase: 'download',
+          platform: options.platform,
+          quality: options.quality,
+          stderr: stderrBuf,
+          diagnosis,
+        });
+      }
+      onError(error.message, diagnosis, { destinations: [...parseState.destinations] });
     }
   });
 
@@ -707,6 +711,40 @@ function startDownload(options, onProgress, onComplete, onError) {
   });
 
   return proc;
+}
+
+// Two downloads with the same URL or filename in one folder share a .part file and break each other.
+function findConflictingDownload(activeDownloads, { url, outputPath, title }) {
+  const folder = path.resolve(outputPath);
+  const fileKey = (value) => (value ? sanitizeFilename(value).normalize('NFC').toLowerCase() : '');
+  const name = fileKey(title);
+  for (const [id, entry] of activeDownloads) {
+    const active = entry.options;
+    if (!active?.outputPath || path.resolve(active.outputPath) !== folder) continue;
+    if (active.url === url || (name && fileKey(active.title) === name)) return id;
+  }
+  return null;
+}
+
+// Removes only the partial files of the given yt-dlp destinations. Other files in the folder may
+// belong to a running download or to something else entirely.
+function removePartialDownloadFiles(destinations = []) {
+  for (const destination of destinations) {
+    const base = path.basename(destination);
+    const dir = path.dirname(destination);
+    let files;
+    try {
+      files = fs.readdirSync(dir);
+    } catch {
+      continue;
+    }
+    for (const file of files) {
+      if (file !== `${base}.part` && file !== `${base}.ytdl` && !file.startsWith(`${base}.part-Frag`)) continue;
+      try {
+        fs.unlinkSync(path.join(dir, file));
+      } catch { /* ignore cleanup errors */ }
+    }
+  }
 }
 
 function fetchCarouselVideos(url) {
@@ -888,7 +926,9 @@ module.exports = {
   fetchCarouselVideos,
   fetchInstagramMediaViaYtdlp,
   fetchVideoInfo,
+  findConflictingDownload,
   mapError,
+  removePartialDownloadFiles,
   startDownload,
   youtubeRuntimeArgs,
 };
