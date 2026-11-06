@@ -1,0 +1,132 @@
+# Downroad handoff
+
+macOS Electron app. Downloads YouTube, Instagram (reels, carousels, photos), and TikTok. Clip ranges, quality picker, projects, history, auto-update. Product name is Downroad. Local folder is still `Youtube Converter App/Youtube-Converter`. GitHub repo is `Grantosthedev/Downroad`.
+
+This file is the working brief. Cursor rules in `.cursor/rules/` do not load in Claude Code. Follow them anyway. Read `VOICE_GUIDE.md` before changing any user-facing string. Read `.cursor/rules/design-system.mdc` before changing CSS or UI: its light-mode table and component specs are not repeated here. Where `.cursor/rules/versioning.mdc` says to bump on every change, this file wins: bump only when asked.
+
+## Current state
+
+- Branch: `main`, clean, matches `origin/main`.
+- Version: `1.5.6` in `package.json`. That field is the only version. Electron reads it with `app.getVersion()`.
+- Latest tag: `v1.5.6`. Release notes: Instagram Reels save as video again.
+- Open draft PRs from Cursor: #3, #8 (conflicts with `main`), #9. Check `gh pr list` for the current state. Sentry backlog PRs were opened by a Cursor automation.
+- Website: https://grantosthedev.github.io/Downroad/ (source in `docs/`, deployed by `.github/workflows/pages.yml`).
+- Releases: https://github.com/Grantosthedev/Downroad/releases/latest
+
+Do not start a release, bump the version, commit, or push unless the user asks.
+
+## What shipped recently
+
+| Version | What it actually did |
+|---|---|
+| 1.5.6 | Instagram Reels download as video. Share links, profile links, and `/reel/` links. Missing video file errors instead of saving the cover photo. |
+| 1.5.5 | YouTube recovery is automatic. Local PO-token provider (`bgutil`) starts in the background and retries. No cookie UI, no account connect. TikTok video downloads fixed. TikTok photo slideshows are still unsupported. |
+| 1.5.4 | Earlier YouTube session UX. Superseded by the automatic provider. Do not bring the manual session UI back. |
+| 1.4.6+ | Sentry in the main and renderer processes. Scrub events in `src/sentry-report.js`. |
+
+## How to work
+
+```bash
+npm install          # postinstall downloads yt-dlp and builds the Sentry renderer bundle
+npm start            # dev app. Single instance: quit a running Downroad first. Ask before killing the installed app.
+npm test             # node:test
+npm run check        # syntax check
+npm run verify       # sentry build + syntax + runtime assets + tests. Run this before calling work done.
+```
+
+`bin/` is gitignored. `npm install` fills it: `yt-dlp_macos`, `deno`, `bgutil-pot`, `yt-dlp-plugins`, `runtime-manifest.json`. Release CI requires arm64.
+
+UI changes cannot be verified in a browser. Run the Electron app and exercise the flow with the `run-app` skill (`.claude/skills/run-app/`). The dev app uses the same `~/Library/Application Support/Downroad` as the installed app: real settings, projects, and history, and launching it can self-update the shared yt-dlp. Renderer is one file: `src/renderer/renderer.js` (about 6,000 lines). Search before editing. Do not split it unless asked.
+
+## Architecture
+
+Vanilla Electron. No React. UI is `src/renderer/index.html`, `styles.css`, `renderer.js`.
+
+```
+renderer.js  --preload api-->  main.js IPC  -->  ytdlp.js | media-fetcher.js | updater.js
+```
+
+`src/preload.js` exposes `window.api`. Add a channel in all three places: `ipcMain.handle` in `main.js`, the bridge in `preload.js`, and the caller in `renderer.js`.
+
+| File | Job |
+|---|---|
+| `src/main.js` | Window, IPC, `electron-store`, download orchestration, auto-update, history, projects |
+| `src/ytdlp.js` | yt-dlp args, progress, clip cutting, QuickTime/AAC compatibility, Instagram video-vs-photo detection, error diagnosis |
+| `src/media-fetcher.js` | Instagram GraphQL, embed, og:tags, remote doc IDs, image download. yt-dlp fallback via `setYtdlpFetcher` |
+| `src/youtube-recovery.js` | Lazy localhost PO-token server. Retries `access_forbidden`, `login_required`, `po_token_required`, `sabr_only` |
+| `src/updater.js` | yt-dlp self-update and app version check |
+| `src/utils.js` | URL detect/normalize, paths, ffmpeg/yt-dlp binary lookup, filename sanitize |
+| `src/app-update-state.js` | Pure update-state reducer. Test it when touching update UX |
+| `config/instagram-config.json` | Live Instagram tokens. Apps fetch this from `main` within 24h. Pushing this file fixes Instagram without a release |
+
+Settings live in `electron-store` (`src/main.js` defaults): `downloadPath` (`~/Downloads/YT Clips`), `quality` (`best`), `autoPaste`, `showInFinder`, `instantDownload`, `mode` (`unhinged`), `theme` (`auto`), `projects`, `projectHues`, `projectSubfolders`, `activeProject`, `downloadHistory`.
+
+Download path: renderer calls `start-download` or `download-image`. Main resolves the project subfolder, runs yt-dlp or the image downloader, writes history, optionally reveals in Finder. Max 5 concurrent downloads (`MAX_CONCURRENT` in `renderer.js`).
+
+YouTube info/download goes through yt-dlp with the Deno JS runtime. On a recoverable YouTube error, main starts the bgutil provider and retries with `player_client=mweb` plus the plugin. Provider lifecycle is in `youtube-recovery.js`. Kill it on quit via `stopYoutubeRecovery()`.
+
+Instagram order: normalize the URL (share links and profile links must become a canonical shortcode), try GraphQL with remote doc IDs, then embed/og, then yt-dlp. A Reel URL must stay a video. Cover-photo classification is a recurring bug. Relevant functions: `normalizeInstagramURL`, `isInstagramReelUrl`, `chooseInstagramVideoUrl`, `detectMediaType`, `isUsableMediaResult`.
+
+Auto-update uses Squirrel.Mac against `update.electronjs.org/Grantosthedev/Downroad/...`, with a GitHub Releases fallback. Do not clobber a `downloaded` state with a later "up to date" check. Packaged updates only work in a signed build, not `npm start`.
+
+## Release
+
+Full steps are in `RELEASING.md`.
+
+1. Bump `package.json` `version` after the user-facing change is done. Patch for fixes, minor for features, major for breaking saved data. Skip bumps for refactors, docs, and WIP.
+2. Update `RELEASE_NOTES.md` and commit it.
+3. Tag and push: `git tag vX.Y.Z && git push origin vX.Y.Z`.
+4. `.github/workflows/release.yml` verifies the tag matches `package.json`, verifies arm64, signs, notarizes, and publishes the ZIP (auto-update) and DMG.
+
+`.env` holds Apple signing and `GITHUB_TOKEN`. Never commit it, never print it. Local `npm run publish` from a restricted terminal often fails to build the DMG. CI is the path that ships.
+
+## UI rules
+
+These are enforced. Breaking them is a bug.
+
+**Voice.** Three modes, switched in Settings. Default is Unhinged. `t(str)` maps an unhinged source string through `PROFESSIONAL_STRINGS` and `DIABOLICAL_STRINGS` in `renderer.js`. Main-process notifications use `nt(unhinged, professional, diabolical)`. Add all three when you add copy. Professional is plain. Diabolical is the same joke turned up, still inside the hard limits.
+
+Unhinged is blunt and chaotic, not a constant insult. Insults on roughly 10-20% of lines. Never hide the actual error. Never joke on metadata labels (`Source`, `Channel`, `File`, `Size`). No slurs, no sexual content, no threats. No em dashes in UI text. Use `:`, ` · `, or `.`. Empty placeholder is `-`.
+
+Stable strings, do not rewrite without a reason:
+
+- Placeholder: `Hurry up and paste a link, my ninja`
+- Download button: `Download This Shit`
+- Ready hint: `Ready: click Instant Download`
+- Quit dialog: `Active Downloads, Fam`
+- Complete title: `Done, you lucky bastard!` (`VOICE_GUIDE.md` and `voice.mdc` still list the old `Done, You Lucky Mother Fucka!`, which is no longer in `src/`)
+- Failed title: `What the Helly! Download Failed`
+
+Full map: `VOICE_GUIDE.md`.
+
+**Visual.** CSS variables only. Never hardcode hex in new CSS. Tokens: `--red-dark`, `--red-bright`, `--yellow-dark`, `--yellow-bright`, `--grey-muted`, `--white`, `--color-error`, `--color-success`, `--color-warning`, `--radius-pill` (45px), `--radius-card` (18px), `--radius-sm` (10px). Font is Ligconsolata Bold. Base 14px.
+
+Icons are Hugeicons rounded stroke only. In JS: `icon('icon-name', 'ui-icon')`. No emoji, no unicode symbols, no inline SVG.
+
+Light mode is the `html.light-mode` class from `applyTheme()` in `renderer.js`. All light overrides go at the bottom of `styles.css` as `html.light-mode .selector`. Never `@media (prefers-color-scheme: light)`. Never `color: var(--white)` on a `--red-dark` surface in light mode. Project pills use `--proj-light-bg` / `--proj-light-text` from `projectColors()`.
+
+Animate with `scale`, `translate`, `opacity`, `box-shadow` only. No glow, blur, or gradients on controls.
+
+**Truncation.** User-facing titles use middle truncation, Finder style. Dynamic widths: `observeQueueTitle(el, fullTitle)` and `unobserveQueueTitle` on removal. Fixed dialogs: `midTruncate(str, maxLen)` then `escapeHtml`. Budgets: queue and history titles 65, compact history 50, dialogs 55-60, Instagram captions 80. Do not end-truncate with `slice`. Do not truncate badge labels or strings stored in history.
+
+## Tests and landmines
+
+Tests are `test/*.test.js`, run with `node --test`. Add a test next to the module you change. Pure logic belongs in the small modules (`utils`, `app-update-state`, `ytdlp` helpers, `media-fetcher`, `youtube-recovery`), not buried in `main.js`.
+
+Known failures that have already shipped once:
+
+- Reel saved as a JPEG because the cover image won format detection.
+- Instagram "copy link" (`/share/...`) failed while the URL-bar `/reel/...` link worked. Normalize before fetch.
+- Instagram GraphQL `doc_id`s die every few weeks. Update `config/instagram-config.json` on `main` before cutting an app release.
+- YouTube 403 / "sign in" is the PO-token path. Do not add a cookies or "connect YouTube" screen.
+- A background update check used to wipe a downloaded update. `selectAppUpdateState` must keep `downloaded`.
+- Bundled `deno`, `bgutil-pot`, and yt-dlp must be signed inside the app or notarization fails (`scripts/sign-bundled-runtimes.js`).
+- `bin/runtime-manifest.json` architecture must be `arm64` or the release workflow fails.
+
+## User preferences
+
+- Commit only when asked. Match recent commit style: one sentence, why over what.
+- Do not push unless asked.
+- Investigate before editing. This codebase has repeat bugs. Read the previous fix in git before rewriting it.
+- Keep diffs tight. Do not refactor `renderer.js` or `main.js` on the way past.
+- Say what you ran. If the Electron window was not exercised, say so.
