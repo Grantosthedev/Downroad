@@ -225,6 +225,67 @@ test('keeps an embedded photo post as a photo', () => {
   assert.equal(extractShortcode('https://www.instagram.com/instagram/reel/ABC_123/'), 'ABC_123');
 });
 
+// Instagram's post page lists sizes with no width or height, only an stp token.
+function photoUrl(stp) {
+  return `https://scontent.cdninstagram.com/v/photo.jpg?stp=${stp}&oh=signature`;
+}
+
+function photoNode(renditions) {
+  return {
+    media_type: 1,
+    original_width: 3071,
+    original_height: 4096,
+    display_uri: photoUrl('dst-jpg_e35_s640x640_tt6'),
+    image_versions2: { candidates: renditions.map(stp => ({ url: photoUrl(stp) })) },
+  };
+}
+
+test('saves the full-size Instagram photo instead of the 640px preview', () => {
+  const renditions = [
+    'c0.512.3071.3071a_dst-jpg_e35_s1080x1080_tt6',
+    'dst-jpg_e35_p720x720_tt6',
+    'dst-jpg_e35_tt6',
+    'dst-jpg_e35_p1080x1080_tt6',
+  ];
+  const single = parseGraphqlMedia(photoNode(renditions)).items[0];
+  assert.equal(single.url, photoUrl('dst-jpg_e35_tt6'));
+  assert.equal(single.thumbnail, photoUrl('dst-jpg_e35_s640x640_tt6'));
+
+  const carousel = parseGraphqlMedia({
+    media_type: 8,
+    carousel_media: [photoNode(renditions), photoNode([...renditions].reverse())],
+  });
+  assert.deepEqual(carousel.items.map(item => item.url), [
+    photoUrl('dst-jpg_e35_tt6'),
+    photoUrl('dst-jpg_e35_tt6'),
+  ]);
+});
+
+test('prefers the largest uncropped Instagram photo when full size is missing', () => {
+  const item = parseGraphqlMedia(photoNode([
+    'c0.512.3071.3071a_dst-jpg_e35_s1080x1080_tt6',
+    'dst-jpg_e35_p720x720_tt6',
+    'dst-jpg_e35_p1080x1080_tt6',
+  ])).items[0];
+  assert.equal(item.url, photoUrl('dst-jpg_e35_p1080x1080_tt6'));
+});
+
+test('still ranks Instagram photos by width, and falls back to the display URL', () => {
+  const sized = parseGraphqlMedia({
+    media_type: 1,
+    image_versions2: {
+      candidates: [
+        { url: 'https://cdn.example/small.jpg', width: 640 },
+        { url: 'https://cdn.example/large.jpg', width: 1440 },
+      ],
+    },
+  });
+  assert.equal(sized.items[0].url, 'https://cdn.example/large.jpg');
+
+  const legacy = parseGraphqlMedia({ __typename: 'GraphImage', display_url: 'https://cdn.example/only.jpg' });
+  assert.equal(legacy.items[0].url, 'https://cdn.example/only.jpg');
+});
+
 test('does not downgrade requested Reel video to an image fallback', () => {
   const imageResult = {
     isCarousel: false,

@@ -1,5 +1,5 @@
-Instagram Reels download as video again.
+Instagram photos save at full quality.
 
-- Saves the Reel video instead of the cover photo.
-- Accepts Reel links from posts, profiles, and the share sheet.
-- Shows an error when the video file is missing, instead of saving a photo.
+- Saves the largest version Instagram has, instead of a 640px preview.
+- Works for single photos and every photo in a carousel.
+- Gives big photos more time to download on slow connections.
