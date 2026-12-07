@@ -16,7 +16,7 @@ const IG_DOCUMENT_HEADERS = {
 const IG_APP_ID = '936619743392459';
 const USER_AGENT = BROWSER_UA;
 const REQUEST_TIMEOUT = 20000;
-const IMAGE_DOWNLOAD_TIMEOUT = 15000;
+const IMAGE_DOWNLOAD_TIMEOUT = 60000;
 
 const _entityMap = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", '#39': "'", '#x27': "'" };
 function decodeHtmlEntities(str) {
@@ -381,6 +381,30 @@ async function resolveInstagramTarget(url, httpGetter) {
    GraphQL media parser (shared by GraphQL + legacy JSON paths)
    ============================================================ */
 
+/* Instagram's CDN puts the rendition in the `stp` query param:
+   dst-jpg_e35_tt6                            full size, as posted
+   dst-jpg_e35_p1080x1080_tt6                 resized
+   c0.114.1440.1440a_dst-jpg_e35_s640x640_tt6 cropped square, resized
+   The URL is signed, so a bigger size has to be picked, not edited in. */
+function imageRendition(candidate) {
+  let stp = '';
+  try { stp = new URL(candidate.url).searchParams.get('stp') || ''; } catch { /* unsized */ }
+  const size = stp.match(/(?:^|_)[ps](\d+)x\d+(?:_|$)/);
+  return {
+    cropped: /(?:^|_)c\d+\.\d+\.\d+\.\d+a?(?:_|$)/.test(stp),
+    limit: size ? Number(size[1]) : Number.MAX_SAFE_INTEGER,
+    width: candidate.width || 0,
+  };
+}
+
+function bestImageUrl(candidates) {
+  const ranked = candidates
+    .filter(candidate => candidate?.url)
+    .map(candidate => ({ url: candidate.url, ...imageRendition(candidate) }))
+    .sort((a, b) => (a.cropped - b.cropped) || (b.limit - a.limit) || (b.width - a.width));
+  return ranked[0]?.url || '';
+}
+
 function parseGraphqlMedia(media) {
   if (!media || typeof media !== 'object') return null;
 
@@ -402,7 +426,13 @@ function parseGraphqlMedia(media) {
     const videoVersions = [...(node.video_versions || [])]
       .filter(version => version?.url)
       .sort((a, b) => (b.width || 0) - (a.width || 0) || (b.type || 0) - (a.type || 0));
-    const displayUrl = node.display_url || node.display_uri || imageCandidates[0]?.url || '';
+    // display_uri is a 640px preview. Fine for the thumbnail, never for the saved photo.
+    const previewUrl = node.display_url || node.display_uri || imageCandidates[0]?.url || '';
+    const photoUrl = bestImageUrl([
+      ...imageCandidates,
+      { url: node.display_url },
+      { url: node.display_uri },
+    ]);
     const videoUrl = node.video_url || videoVersions[0]?.url || bestDashVideoUrl(node.video_dash_manifest);
     const isVideo = node.is_video === true ||
       mediaType === 2 ||
@@ -414,8 +444,8 @@ function parseGraphqlMedia(media) {
     const dimensions = node.dimensions || {};
     const item = {
       type: isVideo ? 'video' : 'image',
-      url: isVideo ? videoUrl : displayUrl,
-      thumbnail: displayUrl,
+      url: isVideo ? videoUrl : photoUrl,
+      thumbnail: previewUrl,
       width: dimensions.width || node.original_width || node.width || imageCandidates[0]?.width || 0,
       height: dimensions.height || node.original_height || node.height || imageCandidates[0]?.height || 0,
     };

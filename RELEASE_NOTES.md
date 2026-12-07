@@ -1,5 +1,5 @@
-X videos download.
+Instagram photos save at full quality.
 
-- Accepts public x.com and twitter.com posts, including /video links from the share sheet.
-- Strips tracking parameters and saves the video as MP4.
-- Photo posts, private posts, and text-only posts show a clear error instead of failing silently.
+- Saves the largest version Instagram has, instead of a 640px preview.
+- Works for single photos and every photo in a carousel.
+- Gives big photos more time to download on slow connections.
