@@ -339,7 +339,7 @@ function createPhoneServer({
           job.eta = progress.eta || '';
           job.statusKey = progress.status || '';
           // yt-dlp names the separate video and audio files "Title.f137" until they are joined.
-          if (progress.title && !job.title) job.title = progress.title.replace(/\.f\d+(?:-\d+)?$/, '');
+          if (progress.title && !job.title) job.title = progress.title.replace(/\.f(?:\d+|hls|dash|http)(?:-[\w-]+)?$/, '');
         },
         onComplete(filePath) { completeJob(job, filePath); },
         onError(message, code) { finishJob(job, 'error', { error: message, code: code || 'download_failed' }); },

@@ -202,7 +202,7 @@ test('friends cannot see or cancel each other\'s downloads, and files stream wit
 
   const filePath = path.join(running[0].options.outputPath, 'Clip.mp4');
   fs.writeFileSync(filePath, '0123456789');
-  running[0].callbacks.onProgress({ percent: 50, speed: '1MiB/s', status: 'merging', title: 'Clip.f137' });
+  running[0].callbacks.onProgress({ percent: 50, speed: '1MiB/s', status: 'merging', title: 'Clip.fhls-audio-64000-Audio' });
   const half = await (await call(`/api/downloads/${job.id}`, { auth: alex })).json();
   assert.equal(half.percent, 50);
   assert.equal(half.title, 'Clip');
