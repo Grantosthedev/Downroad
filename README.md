@@ -12,6 +12,7 @@ Built with Electron, yt-dlp, and ffmpeg. Open source under MIT.
 ## Features
 
 - **Multi-platform** — YouTube, Instagram (reels, carousels, images), TikTok, and X videos
+- **Phone Access** — scan a code and download from an iPhone or Android phone through your Mac. Nothing to install on the phone
 - **Partial downloads** — only downloads the clip you specify, not the entire video
 - **Quality options** — Best/4K, HD 1080p, or Audio Only
 - **Instagram carousels** — browse and select individual items to download

@@ -185,6 +185,7 @@
         </div>
         <div class="settings-divider"></div>
         <button id="historyBtn" class="settings-action-btn"><i class="hgi-stroke hgi-clock-01 ui-icon" aria-hidden="true"></i>History</button>
+        <button id="phoneAccessBtn" class="settings-action-btn"><i class="hgi-stroke hgi-smart-phone-01 ui-icon" aria-hidden="true"></i>Phone Access</button>
         <div class="settings-divider"></div>
         <div class="settings-about">
           <div id="appUpdateBanner" class="settings-update-banner" style="display:none">
@@ -320,6 +321,27 @@
 
   <div id="tooltip" class="ui-tooltip" role="tooltip" aria-hidden="true"></div>
   <div id="historyProjectReassignPopover" class="history-reassign-popover" aria-hidden="true"></div>
+  <div id="phoneAccessOverlay" class="phone-access-overlay" hidden>
+    <div class="phone-access-panel" role="dialog" aria-modal="true" aria-labelledby="phoneAccessTitle">
+      <div class="phone-access-panel__header">
+        <button id="phoneAddBack" class="phone-access-panel__icon-btn" aria-label="Back" hidden><i class="hgi-stroke hgi-arrow-left-01 ui-icon" aria-hidden="true"></i></button>
+        <h2 id="phoneAccessTitle"></h2>
+        <button id="phoneAccessToggle" class="toggle" role="switch" aria-label="Phone Access"><span class="toggle__knob"></span></button>
+        <button id="phoneAccessClose" class="phone-access-panel__icon-btn" aria-label="Close"><i class="hgi-stroke hgi-cancel-01 ui-icon" aria-hidden="true"></i></button>
+      </div>
+      <div id="phoneListView" class="phone-access-panel__view">
+        <p id="phoneAccessStatus" class="phone-access-panel__text" aria-live="polite"></p>
+        <ul id="phoneList" class="phone-access-panel__list"></ul>
+        <button id="phoneAccessAction" class="phone-access-panel__btn" hidden></button>
+      </div>
+      <div id="phoneAddView" class="phone-access-panel__view phone-access-panel__view--add" hidden>
+        <img id="phoneInviteQr" class="phone-access-panel__qr" alt="Invite QR code">
+        <p id="phoneInviteText" class="phone-access-panel__text"></p>
+        <button id="phoneInviteCopy" class="phone-access-panel__btn phone-access-panel__btn--quiet"></button>
+      </div>
+    </div>
+  </div>
+
   <script src="sentry-renderer.js"></script>
   <script src="renderer.js"></script>
 </body>

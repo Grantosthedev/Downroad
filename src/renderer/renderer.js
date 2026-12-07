@@ -521,6 +521,30 @@ function applyHintContent(text, showTick) {
    ============================================================ */
 
 const PROFESSIONAL_STRINGS = new Map([
+  ["Can't reach the Mac. Save links here and they'll download when it's back.", "Can't reach the Mac. Saved links download when it is back online."],
+  ["Saved. Open this page when the Mac's on and it'll download.", "Saved. It will download when you open this page and the Mac is on."],
+  ["That's not a link Downroad can download.", "This link is not supported."],
+  ["That's plenty saved. Let the Mac catch up first.", "You have reached the limit of saved links."],
+  ["Downloading what you saved.", "Downloading your saved links."],
+  ["Couldn't download a saved link.", "A saved link could not be downloaded."],
+  ["Can't get online. Check the internet.", "Cannot get online. Check the internet connection."],
+  ["That's not an invite link. Copy the whole thing.", "That is not an invite link. Copy the full link."],
+  ["That invite's been removed. Ask for a new one.", "This invite was removed. Ask for a new one."],
+  ["This network's blocking the Mac. Try different Wi-Fi.", "This network blocks the connection. Try a different Wi-Fi network."],
+  ["Opens at login. Don't quit it or shut the lid.", "Downroad opens at login. Keep it running and the lid open."],
+  ["Phone Access couldn't start.", "Phone Access could not start."],
+  ["Scan it with the phone's camera.", "Scan this with the phone's camera."],
+  ['Sending it to your phone...', 'Sending to your phone...'],
+  ['Ready. Hit Save.', 'Ready to save.'],
+  ['Easy, fam. Too many lookups. Wait a minute.', 'Too many requests. Wait a minute and try again.'],
+  ["Can't reach the Mac. It's probably asleep or offline.", "Can't reach the Mac. It may be asleep or offline."],
+  ['Two at a time, fam. Wait for one to finish.', 'You can run two downloads at a time. Wait for one to finish.'],
+  ["The Mac's busy with other downloads. Try again in a minute.", 'The Mac is busy with other downloads. Try again in a minute.'],
+  ["The Mac's disk is nearly full. Tell whoever owns it.", "The Mac's disk is nearly full. Let its owner know."],
+  ['Ready. Save it to your phone.', 'Ready to save.'],
+  ['Tap Save Video or Save Image in the next sheet.', 'Choose Save Video or Save Image in the next sheet.'],
+  ["Over 256 MB is too big for Safari to send to Photos. It'll land in Files, or pick a lower quality.", 'Files over 256 MB are too large for Safari to send to Photos. It will save to Files, or choose a lower quality.'],
+  ["That file's gone. Downloads only stay on the Mac for 30 minutes.", 'That file is no longer available. Downloads stay on the Mac for 30 minutes.'],
   ['No downloads yet fam, go and steal some videos already', 'No downloads yet. Paste a URL to get started.'],
   ['Hurry up and paste a link, my ninja', 'Paste a video or image URL'],
   ['Download This Shit', 'Download'],
@@ -601,6 +625,48 @@ const PROFESSIONAL_TEMPLATES = {
 };
 
 const DIABOLICAL_STRINGS = new Map([
+  ["Save for Later", "SAVE FOR LATER"],
+  ["Can't reach the Mac. Save links here and they'll download when it's back.", "THE MAC'S DEAD TO YOU. SAVE LINKS HERE AND THEY'LL DOWNLOAD WHEN IT'S BACK."],
+  ["Saved. Open this page when the Mac's on and it'll download.", "SAVED. OPEN THIS PAGE WHEN THE MAC'S ON. TRY TO REMEMBER."],
+  ["That's not a link Downroad can download.", "THAT'S NOT A LINK. THAT'S GARBAGE."],
+  ["Already saved.", "ALREADY SAVED. CALM DOWN."],
+  ["That's plenty saved. Let the Mac catch up first.", "THAT'S ENOUGH. LET THE MAC CATCH UP."],
+  ["Downloading what you saved.", "DOWNLOADING THE STUFF YOU HOARDED."],
+  ["Couldn't download a saved link.", "ONE OF YOUR SAVED LINKS WAS TRASH."],
+  ["Can't get online. Check the internet.", "CAN'T GET ONLINE. CHECK YOUR INTERNET."],
+  ["Connecting to the Mac...", "CONNECTING TO THE MAC. HOLD STILL."],
+  ["Paste your invite link", "PASTE YOUR INVITE LINK"],
+  ["That's not an invite link. Copy the whole thing.", "THAT'S NOT AN INVITE LINK. COPY THE WHOLE THING."],
+  ["That invite's been removed. Ask for a new one.", "YOUR INVITE GOT REMOVED. SOMEBODY'S HAD ENOUGH OF YOU. ASK FOR A NEW ONE."],
+  ["This network's blocking the Mac. Try different Wi-Fi.", "THIS NETWORK'S BLOCKING THE MAC. TRY DIFFERENT WI-FI."],
+  ["Connect", "CONNECT"],
+  ["Download from your phone, through this Mac.", "DOWNLOAD FROM YOUR PHONE. THIS MAC DOES THE WORK, AS USUAL."],
+  ["Opens at login. Don't quit it or shut the lid.", "OPENS AT LOGIN. QUIT IT OR SHUT THE LID AND IT ALL DIES."],
+  ["Another app is using port 48273. Quit it first.", "ANOTHER APP IS SQUATTING ON PORT 48273. QUIT IT."],
+  ["Phone Access couldn't start.", "PHONE ACCESS REFUSED TO START."],
+  ["Add Phone", "ADD PHONE"],
+  ["Invite sent", "INVITE SENT"],
+  ["Scan it with the phone's camera.", "SCAN IT WITH THE PHONE'S CAMERA. THE ROUND THING ON THE BACK."],
+  ["Copy Link", "COPY LINK"],
+  ["Copied", "COPIED"],
+  ["Phone connected.", "PHONE CONNECTED. ANOTHER FREELOADER."],
+  ["Try Again", "TRY AGAIN"],
+  ['Save', 'SAVE IT'],
+  ['Sending it to your phone...', 'SHOVING IT INTO YOUR PHONE...'],
+  ['Ready. Hit Save.', 'READY. HIT SAVE ALREADY.'],
+  ['Paste', 'PASTE IT'],
+  ['Easy, fam. Too many lookups. Wait a minute.', 'TOO MANY LOOKUPS. SIT DOWN FOR A MINUTE.'],
+  ["Can't reach the Mac. It's probably asleep or offline.", "CAN'T REACH THE MAC. IT'S ASLEEP OR OFFLINE. GO WAKE IT."],
+  ['Two at a time, fam. Wait for one to finish.', 'TWO AT A TIME. WAIT FOR ONE TO FINISH, YOU GREEDY GOBLIN.'],
+  ["The Mac's busy with other downloads. Try again in a minute.", 'THE MAC IS BUSY WITH OTHER PEOPLE. TRY AGAIN IN A MINUTE.'],
+  ["The Mac's disk is nearly full. Tell whoever owns it.", "THE MAC'S DISK IS COOKED. GO TELL WHOEVER OWNS IT."],
+  ['Ready. Save it to your phone.', 'READY. SAVE IT BEFORE YOU LOSE IT.'],
+  ['Save to Photos', 'SAVE TO PHOTOS'],
+  ['Save to Files', 'SAVE TO FILES'],
+  ['Tap Save Video or Save Image in the next sheet.', 'TAP SAVE VIDEO OR SAVE IMAGE IN THE NEXT SHEET. YOU CAN HANDLE THAT.'],
+  ["Over 256 MB is too big for Safari to send to Photos. It'll land in Files, or pick a lower quality.", 'OVER 256 MB IS TOO FAT FOR SAFARI. IT GOES TO FILES, OR PICK A LOWER QUALITY.'],
+  ['Not now', 'NOT NOW'],
+  ["That file's gone. Downloads only stay on the Mac for 30 minutes.", "THAT FILE'S GONE. IT ONLY LIVES 30 MINUTES. DOWNLOAD IT AGAIN."],
   ['No downloads yet fam, go and steal some videos already', 'NOTHING IN THE QUEUE YOU LAZY PIECE OF SHIT. PASTE A FUCKING LINK.'],
   ['Hurry up and paste a link, my ninja', 'PASTE A LINK OR GET THE FUCK OUT'],
   ['Download This Shit', 'STEAL IT NOW'],
@@ -1492,7 +1558,12 @@ function addDownloadToQueue(id, title, quality) {
   updateQueueEmpty();
 }
 
+// phone/web-api.js sets this class before renderer.js loads.
+const isPhoneWeb = document.documentElement.classList.contains('phone-web');
+
 function queueCompletionLine(dl) {
+  // On a phone the file is only fetched at this point. Nothing is saved until the share sheet.
+  if (isPhoneWeb) return t('Ready. Hit Save.');
   if (dl.completionDetail) {
     dl.completionDetail.lines ||= {};
     if (!dl.completionDetail.lines[state.mode]) {
@@ -1534,6 +1605,7 @@ function updateQueueItem(id) {
           extracting_audio:  t('Ripping the audio out, one sec...'),
           converting_audio:  t('Re-encoding audio for compatibility...'),
           still_working:     t('Still cookin, hang tight...'),
+          sending_to_phone:  t('Sending it to your phone...'),
         };
         const statusMsg = STATUS_LABELS[dl.statusKey] || t('Processing clip, sit your ass down...');
         let stats = '';
@@ -1562,7 +1634,7 @@ function updateQueueItem(id) {
       if (!el.querySelector('.queue-item__show-file')) {
         const btn = document.createElement('button');
         btn.className = 'queue-item__show-file';
-        btn.textContent = t('Show File');
+        btn.textContent = t(isPhoneWeb ? 'Save' : 'Show File');
         detail.parentNode.appendChild(btn);
       }
       break;
@@ -2614,17 +2686,18 @@ async function handleCarouselDownload() {
     if (detail) detail.textContent = `${done} of ${total} items${errorCount > 0 ? ` (${errorCount} failed)` : ''}`;
   }
 
+  const wasCancelled = activeCarouselDownloads.get(queueId)?.cancelled;
   activeCarouselDownloads.delete(queueId);
+  window.api.finishCarousel?.(carouselGroupId, { cancelled: wasCancelled });
 
   const dl = state.downloads.get(queueId);
-  const wasCancelled = activeCarouselDownloads.get(queueId)?.cancelled;
 
   if (wasCancelled) {
     if (dl) dl.status = 'cancelled';
     const detail = el.querySelector('.queue-item__detail');
     const fill = el.querySelector('.queue-item__fill');
     if (fill) fill.className = 'queue-item__fill cancelled';
-    if (detail) detail.textContent = `Cancelled: ${downloadedCount} of ${total} saved`;
+    if (detail) detail.textContent = isPhoneWeb ? t('Cancelled, you indecisive clown') : `Cancelled: ${downloadedCount} of ${total} saved`;
     el.className = 'queue-item cancelled';
   } else if (errorCount > 0 && downloadedCount === 0) {
     if (dl) { dl.status = 'error'; dl.error = `All ${errorCount} items failed`; }
@@ -2658,7 +2731,7 @@ async function handleCarouselDownload() {
     if (filePaths.length > 0 && !el.querySelector('.queue-item__show-file')) {
       const btn = document.createElement('button');
       btn.className = 'queue-item__show-file';
-      btn.textContent = t('Show Files');
+      btn.textContent = t(isPhoneWeb ? 'Save' : 'Show Files');
       detail.parentNode.appendChild(btn);
     }
   }
@@ -2682,7 +2755,7 @@ async function handleCarouselDownload() {
       'bad'
     );
   } else {
-    showStatusFromPool('success', 'carouselSuccessToast', downloadedCount);
+    if (!isPhoneWeb) showStatusFromPool('success', 'carouselSuccessToast', downloadedCount);
     const notifTitle = copyFromPool('carouselNotifTitle');
     window.api.showNotification(notifTitle, `${downloadedCount} item${downloadedCount > 1 ? 's' : ''} saved`, filePaths[0] || '', 'good');
   }
@@ -3113,7 +3186,7 @@ window.api.onDownloadComplete((data) => {
     updateQueueItem(data.id);
   }
 
-  showStatusFromPool('success', 'downloadSuccessToast');
+  if (!isPhoneWeb) showStatusFromPool('success', 'downloadSuccessToast');
 });
 
 window.api.onDownloadError((data) => {
@@ -5512,6 +5585,152 @@ historySearch.addEventListener('input', () => {
     state.historySearchTerm = historySearch.value.trim();
     renderHistoryList();
   }, 300);
+});
+
+/* ============================================================
+   Phone Access (desktop only)
+   ============================================================ */
+
+const phoneAccessOverlay = $('#phoneAccessOverlay');
+
+// One line and at most one button for every state, so there is never more than one thing to do.
+const PHONE_STATES = {
+  off: ['Download from your phone, through this Mac.'],
+  ok: ['Opens at login. Don\'t quit it or shut the lid.', 'Add Phone'],
+  offline: ['Can\'t get online. Check the internet.'],
+  port_in_use: ['Another app is using port 48273. Quit it first.', 'Try Again'],
+  start_failed: ['Phone Access couldn\'t start.', 'Try Again'],
+};
+let phoneState = 'off';
+let phoneInvite = null;
+
+function showPhoneState(name) {
+  phoneState = name;
+  const [message, action] = PHONE_STATES[name];
+  $('#phoneAccessStatus').textContent = t(message);
+  $('#phoneAccessAction').hidden = !action;
+  if (action) $('#phoneAccessAction').textContent = t(action);
+}
+
+function showPhoneView(adding) {
+  $('#phoneListView').hidden = adding;
+  $('#phoneAddView').hidden = !adding;
+  $('#phoneAddBack').hidden = !adding;
+  $('#phoneAccessToggle').hidden = adding;
+  $('#phoneAccessTitle').textContent = adding ? t('Add Phone') : 'Phone Access';
+}
+
+function renderPhones(status) {
+  const toggle = $('#phoneAccessToggle');
+  toggle.classList.toggle('active', status.enabled);
+  toggle.setAttribute('aria-checked', String(status.enabled));
+  const list = $('#phoneList');
+  list.textContent = '';
+  list.hidden = !status.running;
+  for (const phone of status.friends) {
+    if (phone.id === phoneInvite?.id) continue;
+    const label = phone.name || t('Invite sent');
+    const row = document.createElement('li');
+    row.className = 'phone-access-panel__phone';
+    row.innerHTML = icon('smart-phone-01', 'ui-icon');
+    const name = document.createElement('input');
+    name.className = 'phone-access-panel__name';
+    name.value = label;
+    name.maxLength = 40;
+    name.spellcheck = false;
+    name.disabled = phone.pending;
+    name.setAttribute('aria-label', 'Phone name');
+    name.addEventListener('keydown', (e) => { if (e.key === 'Enter') name.blur(); });
+    name.addEventListener('change', async () => renderPhones(await window.api.renamePhone(phone.id, name.value)));
+    const used = document.createElement('span');
+    used.className = 'phone-access-panel__used';
+    used.textContent = phone.lastUsedAt ? formatRelativeDate(new Date(phone.lastUsedAt).toISOString()) : '';
+    const remove = document.createElement('button');
+    remove.className = 'phone-access-panel__icon-btn';
+    remove.setAttribute('aria-label', `Remove ${label}`);
+    remove.innerHTML = icon('delete-02', 'ui-icon');
+    remove.addEventListener('click', async () => {
+      const confirmed = await showConfirmDialog({
+        title: 'Remove This Phone?',
+        subtitle: label,
+        confirmLabel: 'Remove It',
+        confirmSub: 'It\'ll need a new invite.',
+      });
+      if (confirmed) renderPhones(await window.api.removePhone(phone.id));
+    });
+    row.append(name, used, remove);
+    list.append(row);
+  }
+}
+
+function updatePhoneState(status) {
+  renderPhones(status);
+  if (status.running) showPhoneState(status.online ? 'ok' : 'offline');
+  else showPhoneState(status.enabled && status.error ? status.error : 'off');
+}
+
+async function startAddingPhone() {
+  phoneInvite = { ...await window.api.addPhone(), copied: false };
+  $('#phoneInviteQr').src = phoneInvite.qrImage;
+  $('#phoneInviteText').textContent = t('Scan it with the phone\'s camera.');
+  $('#phoneInviteCopy').textContent = t('Copy Link');
+  showPhoneView(true);
+}
+
+// An invite that was never copied or scanned is useless once the code is off the screen.
+async function stopAddingPhone() {
+  const invite = phoneInvite;
+  phoneInvite = null;
+  showPhoneView(false);
+  if (invite && !invite.copied) await window.api.removePhone(invite.id);
+  renderPhones(await window.api.getPhoneAccess());
+}
+
+function closePhoneAccess() {
+  phoneAccessOverlay.hidden = true;
+  if (phoneInvite) stopAddingPhone();
+}
+
+window.api.onPhoneAccessChanged?.((status) => {
+  if (status.connectedId && status.connectedId === phoneInvite?.id) {
+    phoneInvite = null;
+    showPhoneView(false);
+    showStatus('success', t('Phone connected.'));
+  }
+  if (!phoneAccessOverlay.hidden && !document.activeElement?.closest('.phone-access-panel__name')) updatePhoneState(status);
+});
+
+$('#phoneAccessAction').addEventListener('click', async () => {
+  if (phoneState === 'ok') startAddingPhone();
+  else updatePhoneState(await window.api.setPhoneAccessEnabled(true));
+});
+
+$('#phoneAccessBtn').addEventListener('click', async () => {
+  showPhoneView(false);
+  updatePhoneState(await window.api.getPhoneAccess());
+  phoneAccessOverlay.hidden = false;
+  closeSettings();
+});
+
+$('#phoneAccessToggle').addEventListener('click', async () => {
+  const current = await window.api.getPhoneAccess();
+  updatePhoneState(await window.api.setPhoneAccessEnabled(!current.enabled));
+});
+
+$('#phoneAddBack').addEventListener('click', stopAddingPhone);
+$('#phoneAccessClose').addEventListener('click', closePhoneAccess);
+phoneAccessOverlay.addEventListener('click', (e) => {
+  if (e.target === phoneAccessOverlay) closePhoneAccess();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !phoneAccessOverlay.hidden && !$('.delete-dialog-overlay')) closePhoneAccess();
+});
+
+$('#phoneInviteCopy').addEventListener('click', async () => {
+  if (!phoneInvite) return;
+  await navigator.clipboard.writeText(phoneInvite.inviteUrl);
+  phoneInvite.copied = true;
+  $('#phoneInviteCopy').textContent = t('Copied');
 });
 
 historyBtn.addEventListener('click', () => {

@@ -1,0 +1,555 @@
+/* Only loaded on the phone page, so the desktop window is never affected. */
+
+/* The desktop window supplies its own backdrop. A web page has to paint one. */
+html.phone-web {
+  --phone-page-bg: black;
+  color-scheme: dark;
+}
+
+html.phone-web.light-mode {
+  --phone-page-bg: white;
+  color-scheme: light;
+}
+
+html.phone-web,
+html.phone-web body {
+  height: 100%;
+  background: var(--phone-page-bg);
+  overscroll-behavior: none;
+  -webkit-text-size-adjust: 100%;
+}
+
+html.phone-web .app {
+  height: 100dvh;
+  padding: calc(env(safe-area-inset-top) + 64px) calc(env(safe-area-inset-right) + 16px) calc(env(safe-area-inset-bottom) + 72px) calc(env(safe-area-inset-left) + 16px);
+  overflow-y: auto;
+  -webkit-app-region: none;
+}
+
+html.phone-web ::-webkit-scrollbar {
+  display: none;
+}
+
+html.phone-web .sticker {
+  width: clamp(110px, 30dvh, 220px);
+  height: clamp(110px, 30dvh, 220px);
+  flex-shrink: 0;
+}
+
+html.phone-web .url-row,
+html.phone-web .controls-row,
+html.phone-web .video-card {
+  width: 100%;
+  min-width: 0;
+  flex-shrink: 0;
+}
+
+html.phone-web .controls-row {
+  flex-direction: column;
+  align-items: stretch;
+  height: auto;
+  gap: var(--gap);
+}
+
+html.phone-web .clip-range,
+html.phone-web .quality-anchor {
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  flex: none;
+}
+
+/* Controls only take up room when they can be used: clip times are YouTube only, and photos have one quality. */
+html.phone-web .clip-range:has(.time-input:disabled),
+html.phone-web .controls-row:has(.quality-bar.compact),
+html.phone-web .app:has(.quality-chevron.visible) .video-card__qualities {
+  display: none;
+}
+
+html.phone-web .url-hint:empty {
+  display: none;
+}
+
+html.phone-web .video-card.visible {
+  flex-wrap: wrap;
+}
+
+html.phone-web .video-card__action {
+  width: 100%;
+}
+
+html.phone-web .video-card__action .btn-download {
+  width: 100%;
+  min-height: 48px;
+}
+
+html.phone-web .carousel-card {
+  width: 100%;
+  min-width: 0;
+  flex-shrink: 0;
+}
+
+html.phone-web .time-input-wrap {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  max-width: none;
+}
+
+/* Every panel opens in the same place and lines up with the link bar. */
+html.phone-web .queue-anchor {
+  top: calc(env(safe-area-inset-top) + 12px);
+  right: calc(env(safe-area-inset-right) + 16px);
+}
+
+html.phone-web .settings-anchor {
+  top: calc(env(safe-area-inset-top) + 12px);
+  right: calc(env(safe-area-inset-right) + 68px);
+}
+
+html.phone-web .queue-btn,
+html.phone-web .settings-btn,
+html.phone-web .help-btn,
+html.phone-web .history-back {
+  width: 44px;
+  height: 44px;
+}
+
+html.phone-web .settings-popover,
+html.phone-web .queue-panel {
+  position: fixed;
+  top: calc(env(safe-area-inset-top) + 64px);
+  right: calc(env(safe-area-inset-right) + 16px);
+  width: min(420px, calc(100vw - 32px));
+  max-height: calc(100dvh - env(safe-area-inset-top) - 96px);
+}
+
+html.phone-web .settings-popover {
+  padding: 18px;
+  gap: 14px;
+}
+
+html.phone-web .settings-action-btn,
+html.phone-web .quality-dropdown__item {
+  min-height: 44px;
+}
+
+html.phone-web :is(.mode-switcher__btn, .theme-btn) {
+  min-height: 38px;
+}
+
+html.phone-web .history-list {
+  padding-right: 16px;
+  padding-left: 16px;
+}
+
+html.phone-web .help-popover {
+  width: min(420px, calc(100vw - 32px));
+  padding: 18px;
+}
+
+html.phone-web .quality-dropdown {
+  width: 100%;
+}
+
+/* Small desktop buttons keep their look and get a finger-sized tap area. */
+html.phone-web .queue-item {
+  padding: 14px;
+}
+
+html.phone-web .queue-item__action {
+  position: relative;
+  width: 28px;
+  height: 28px;
+}
+
+html.phone-web :is(.queue-item__action, .url-input-clear, .time-input-clear, .history-copy-row-btn, .history-expand-row-btn) {
+  position: relative;
+}
+
+html.phone-web :is(.queue-item__action, .url-input-clear, .time-input-clear, .history-copy-row-btn, .history-expand-row-btn)::after {
+  content: '';
+  position: absolute;
+  inset: -8px;
+}
+
+html.phone-web .queue-item__show-file {
+  min-height: 36px;
+  padding: 0 18px;
+  font-size: 13px;
+}
+
+html.phone-web .queue-panel__clear {
+  min-height: 36px;
+}
+
+html.phone-web .url-input-clear {
+  width: 32px;
+  height: 32px;
+  margin-right: 14px;
+}
+
+html.phone-web .history-title {
+  font-size: 17px;
+  white-space: nowrap;
+}
+
+html.phone-web :is(.history-action-btn, .history-clear-btn) {
+  min-height: 40px;
+}
+
+/* The title gets a full line, with the small labels under it. */
+html.phone-web .history-entry__header {
+  flex-wrap: wrap;
+}
+
+html.phone-web .history-detail-modal-panel .history-entry__info {
+  flex: 1 0 60%;
+}
+
+html.phone-web .history-detail-modal-panel .history-entry__title {
+  white-space: normal;
+}
+
+/* See-through on the Mac to show the window behind it. On a phone that is just a smudge. */
+html.phone-web .history-view {
+  background: var(--phone-page-bg);
+}
+
+html.phone-web .history-view:has(.history-empty.visible) .history-clear-btn {
+  display: none;
+}
+
+/* Titles matter more than badges at this width. The details are one tap away. */
+html.phone-web .history-list :is(.history-entry__quality, .history-entry__platform, .history-compact-row__quality) {
+  display: none;
+}
+
+/* These only appear on mouse hover, which on a phone makes them an invisible Delete button. */
+html.phone-web :is(.history-compact-row__delete, .history-grid-card__delete) {
+  display: none;
+}
+
+html.phone-web .history-list .history-entry__header {
+  flex-wrap: nowrap;
+}
+
+html.phone-web .history-header {
+  padding: calc(env(safe-area-inset-top) + 16px) 16px 0;
+}
+
+/* Search gets its own row. Next to the filters it shrinks to just the icon. */
+html.phone-web .history-toolbar {
+  flex-wrap: wrap;
+  padding: 0 16px;
+}
+
+html.phone-web .history-search-wrap {
+  flex: 1 0 100%;
+}
+
+html.phone-web .history-filters {
+  flex: 1;
+}
+
+html.phone-web .history-filter {
+  flex: 1;
+  justify-content: center;
+}
+
+html.phone-web .history-entry__actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+html.phone-web .history-action-btn {
+  justify-content: center;
+  margin: 0;
+}
+
+html.phone-web .logo-anchor {
+  bottom: calc(env(safe-area-inset-bottom) + 24px);
+}
+
+html.phone-web .help-anchor {
+  bottom: calc(env(safe-area-inset-bottom) + 20px);
+  left: calc(env(safe-area-inset-left) + 16px);
+}
+
+/* These are pinned to the window, so on a short screen they land on top of the download card. */
+html.phone-web:has(.video-card.visible) :is(.logo-anchor, .help-anchor),
+html.phone-web:has(.carousel-card.visible) :is(.logo-anchor, .help-anchor) {
+  display: none;
+}
+
+/* Below the round buttons, which the desktop window is wide enough to miss. */
+html.phone-web .status-message {
+  top: calc(env(safe-area-inset-top) + 68px);
+  max-width: calc(100vw - 32px);
+}
+
+/* On a short screen the sticker would push the download button out of sight. */
+@media (max-height: 640px) {
+  html.phone-web:has(:is(.video-card, .carousel-card).visible) .sticker {
+    display: none;
+  }
+}
+
+@media (max-height: 560px) {
+  html.phone-web .logo-anchor,
+  html.phone-web .help-anchor {
+    display: none;
+  }
+}
+
+html.phone-web .url-input::placeholder {
+  font-size: 12px;
+}
+
+.phone-paste {
+  display: none;
+  flex-shrink: 0;
+  min-height: 44px;
+  margin-right: 6px;
+  padding: 0 18px;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: var(--red-dark);
+  color: var(--red-bright);
+  font-family: inherit;
+  font-weight: inherit;
+  font-size: 14px;
+  cursor: pointer;
+  transition: scale 150ms var(--ease);
+}
+
+.phone-paste:active {
+  scale: 0.96;
+}
+
+html.phone-web .url-input:placeholder-shown ~ .phone-paste {
+  display: block;
+}
+
+html.phone-web .url-input:placeholder-shown ~ .url-input-clear {
+  display: none;
+}
+
+/* Desktop-only controls: phones save to the phone and each person's data stays on their phone. */
+html.phone-web #phoneAccessBtn,
+html.phone-web .project-anchor,
+html.phone-web #pathDisplay,
+html.phone-web .history-entry__add-project,
+html.phone-web .history-entry__project,
+html.phone-web .history-project-filter,
+html.phone-web .settings-about,
+html.phone-web #historyExportBtn,
+html.phone-web .settings-row:has(#autoPasteToggle),
+html.phone-web .settings-row:has(#showInFinderToggle) {
+  display: none !important;
+}
+
+html.phone-web .settings-divider:has(+ .settings-about) {
+  display: none;
+}
+
+/* iOS zooms the page when a focused field is under 16px, and can't type if selection is off. */
+html.phone-web input {
+  font-size: 16px;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+/* Otherwise a slow tap selects the label instead of pressing the button. */
+html.phone-web button {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+}
+
+.phone-sheet-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 16px;
+  padding-bottom: calc(env(safe-area-inset-bottom) + 16px);
+  background: rgba(0, 0, 0, 0.6);
+}
+
+.phone-sheet-overlay--start {
+  align-items: center;
+  background: var(--phone-page-bg, canvas);
+}
+
+.phone-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  width: 100%;
+  max-width: 420px;
+  padding: 20px;
+  border-radius: var(--radius-card);
+  background: var(--red-dark);
+  color: var(--white);
+  animation: phone-sheet-in 240ms var(--spring);
+}
+
+@keyframes phone-sheet-in {
+  from {
+    opacity: 0;
+    translate: 0 16px;
+  }
+}
+
+.phone-sheet__logo {
+  height: 32px;
+  margin: 4px auto 8px;
+}
+
+.phone-sheet__title {
+  font-size: 18px;
+}
+
+.phone-sheet__file,
+.phone-sheet__text {
+  font-size: 13px;
+  color: var(--grey-muted);
+  overflow-wrap: anywhere;
+}
+
+.phone-sheet__text--center {
+  text-align: center;
+}
+
+.phone-sheet__saved {
+  display: flex;
+  flex-direction: column;
+  max-height: 30dvh;
+  padding: 2px 4px 2px 14px;
+  border-radius: var(--radius-sm);
+  background: rgba(0, 0, 0, 0.25);
+  list-style: none;
+  overflow-y: auto;
+}
+
+.phone-sheet__saved-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+  min-height: 44px;
+  font-size: 13px;
+}
+
+.phone-sheet__remove {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  background: transparent;
+  color: var(--grey-muted);
+}
+
+html.light-mode .phone-sheet__saved {
+  background: rgba(0, 0, 0, 0.08);
+}
+
+.phone-sheet [hidden] {
+  display: none;
+}
+
+.phone-sheet__error {
+  font-size: 13px;
+  color: var(--color-error);
+}
+
+.phone-sheet__error:empty {
+  display: none;
+}
+
+.phone-sheet__input {
+  padding: 14px 16px;
+  border: 2px solid var(--grey-muted);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--white);
+  font-family: inherit;
+  font-weight: inherit;
+  text-align: center;
+  letter-spacing: 1px;
+  outline: none;
+}
+
+.phone-sheet__input:focus {
+  border-color: var(--red-bright);
+}
+
+.phone-sheet__primary,
+.phone-sheet__secondary {
+  min-height: 48px;
+  border: none;
+  border-radius: var(--radius-pill);
+  font-family: inherit;
+  font-weight: inherit;
+  font-size: 15px;
+  cursor: pointer;
+  transition: scale 150ms var(--ease), opacity 150ms var(--ease);
+}
+
+.phone-sheet__primary {
+  background: var(--red-bright);
+  color: var(--white);
+}
+
+.phone-sheet__primary:disabled {
+  opacity: 0.6;
+}
+
+.phone-sheet__primary:active,
+.phone-sheet__secondary:active {
+  scale: 0.97;
+}
+
+.phone-sheet__secondary {
+  background: transparent;
+  color: var(--grey-muted);
+}
+
+html.light-mode .phone-sheet,
+html.light-mode .phone-sheet__input {
+  color: var(--red-bright);
+}
+
+html.light-mode .phone-sheet__primary {
+  color: var(--white);
+}
+
+/* Sideways phones and iPads: the Mac layout fits, and it keeps the download button on screen. */
+@media (min-width: 640px) {
+  html.phone-web :is(.url-row, .url-hint, .controls-row, .video-card, .carousel-card) {
+    max-width: 680px;
+  }
+
+  html.phone-web .controls-row {
+    flex-direction: row;
+  }
+
+  html.phone-web :is(.clip-range, .quality-anchor) {
+    flex: 1;
+    width: auto;
+  }
+
+  html.phone-web .video-card.visible {
+    flex-wrap: nowrap;
+  }
+
+  html.phone-web :is(.video-card__action, .video-card__action .btn-download) {
+    width: auto;
+  }
+}

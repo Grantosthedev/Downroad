@@ -1,7 +1,7 @@
 {
   "name": "downroad",
   "productName": "Downroad",
-  "version": "1.6.1",
+  "version": "1.7.0",
   "description": "Download videos and images from YouTube, Instagram, TikTok, and X. Set in/out points, choose quality, and download clips without fetching the full video.",
   "main": "src/main.js",
   "scripts": {
@@ -11,11 +11,12 @@
     "publish": "electron-forge publish",
     "postpublish": "node scripts/set-release-notes.js",
     "build:sentry": "node scripts/build-sentry-renderer.js",
+    "build:phone": "node scripts/build-phone-link.js",
     "test": "node --test",
     "check": "node scripts/check-js.js",
     "check:runtime": "node scripts/check-runtime-assets.js",
-    "verify": "npm run build:sentry && npm run check && npm run check:runtime && npm test",
-    "postinstall": "node scripts/download-ytdlp.js && node scripts/build-sentry-renderer.js"
+    "verify": "npm run build:sentry && npm run build:phone && npm run check && npm run check:runtime && npm test",
+    "postinstall": "node scripts/download-ytdlp.js && node scripts/build-sentry-renderer.js && node scripts/build-phone-link.js"
   },
   "author": "Grantosthedev",
   "license": "MIT",
@@ -33,11 +34,13 @@
     "@electron/fuses": "^1.8.0",
     "dotenv": "^17.3.1",
     "electron": "^40.8.0",
-    "esbuild": "^0.25.0"
+    "esbuild": "^0.25.0",
+    "trystero": "0.27.0"
   },
   "dependencies": {
     "@sentry/electron": "^7.15.0",
     "electron-store": "^8.2.0",
-    "ffmpeg-static": "^5.3.0"
+    "ffmpeg-static": "^5.3.0",
+    "qrcode-generator": "2.0.4"
   }
 }

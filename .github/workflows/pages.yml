@@ -5,6 +5,10 @@ on:
     branches: [main]
     paths:
       - 'docs/**'
+      - 'src/renderer/**'
+      - 'src/phone-link/**'
+      - 'src/phone-access.js'
+      - 'scripts/build-phone-site.js'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
 
@@ -25,6 +29,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Build the phone page
+        run: |
+          npm ci --ignore-scripts
+          node scripts/build-phone-site.js
       - uses: actions/configure-pages@v5
         with:
           enablement: true

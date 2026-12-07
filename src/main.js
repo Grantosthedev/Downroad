@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, shell, clipboard, Notification, nativeImage, nativeTheme } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, clipboard, Notification, nativeImage, nativeTheme, powerMonitor, powerSaveBlocker } = require('electron');
 const Sentry = require('@sentry/electron/main');
 const {
   addBreadcrumb,
@@ -21,6 +21,9 @@ const fs = require('fs');
 const crypto = require('crypto');
 const Store = require('electron-store');
 const { selectAppUpdateState } = require('./app-update-state');
+const createQr = require('qrcode-generator');
+const { roomFromCode } = require('./phone-link/protocol');
+const { createPasscode, createPhoneServer, hashPasscode, nameForPhone, PHONE_PORT } = require('./phone-access');
 const { fetchVideoInfo, findConflictingDownload, removePartialDownloadFiles, startDownload, fetchCarouselVideos, fetchInstagramMediaViaYtdlp, cleanStaleYtdlpTemp } = require('./ytdlp');
 const { initializeYtdlp, updateYtdlp, getCurrentYtdlpVersion, checkAppUpdate, checkYtdlpUpdate, ensureYtdlpFresh } = require('./updater');
 const { nextEngineReadinessError } = require('./ytdlp-readiness');
@@ -197,6 +200,7 @@ const store = new Store({
     mode: 'unhinged',
     windowBounds: { width: 880, height: 640 },
     downloadHistory: [],
+    phoneAccess: { enabled: false, friends: [] },
     projects: [],
     projectHues: {},
     projectSubfolders: {},
@@ -306,6 +310,8 @@ if (!gotLock) {
     if (mainWindow) {
       if (mainWindow.isMinimized()) mainWindow.restore();
       mainWindow.focus();
+    } else if (app.isReady()) {
+      createWindow();
     }
   });
 }
@@ -383,12 +389,16 @@ function createWindow() {
 
   mainWindow.on('closed', () => {
     mainWindow = null;
+    // The hidden phone window keeps the app open for phones. Choosing "Quit Anyway" over active downloads still quits.
+    if (activeDownloads.size > 0) app.quit();
   });
 }
 
 // --- IPC Handlers ---
 
-ipcMain.handle('fetch-video-info', async (_event, url) => {
+ipcMain.handle('fetch-video-info', (_event, url) => getVideoInfo(url));
+
+async function getVideoInfo(url) {
   if (!isValidURL(url)) {
     throw new Error('That\'s not a valid URL. Paste a YouTube, Instagram, TikTok, or X link.');
   }
@@ -410,7 +420,7 @@ ipcMain.handle('fetch-video-info', async (_event, url) => {
   }
   videoInfoCache.set(cacheKey, info);
   return info;
-});
+}
 
 const VALID_QUALITIES = new Set(['best', 'audio']);
 const VALID_QUALITY_HEIGHT = /^\d{3,4}$/;
@@ -856,6 +866,234 @@ ipcMain.handle('download-image', async (_event, options) => {
   return { filePath: result.filePath, fileSize: result.fileSize };
 });
 
+// Same retries as a desktop download, without the desktop's history, notifications, or folders.
+async function startPhoneVideo(options, { onProgress, onComplete, onError }) {
+  if (!isValidURL(options.url)) {
+    throw new Error('That\'s not a valid URL. Paste a YouTube, Instagram, TikTok, or X link.');
+  }
+  await awaitYtdlpReady(options.url);
+  const platform = detectPlatform(options.url);
+  addBreadcrumb('Phone download requested', { platform, quality: options.quality });
+  const downloadOptions = { ...options, url: normalizePlatformURL(options.url, platform), platform };
+
+  let cancelled = false;
+  let proc = null;
+  let recoveryAttempted = false;
+  let tiktokRecoveryAttempts = 0;
+  const attempt = (attemptOptions = downloadOptions) => {
+    proc = startDownload(attemptOptions, onProgress, onComplete, (message, diagnosis) => {
+      if (cancelled) return;
+      if (platform === 'youtube' && !recoveryAttempted && isYoutubeRecoveryError(diagnosis)) {
+        recoveryAttempted = true;
+        ensureYoutubeRecovery()
+          .then((recoveryArgs) => { if (!cancelled) attempt({ ...downloadOptions, recoveryArgs }); })
+          .catch(error => onError(error.message || message, diagnosis?.code));
+        return;
+      }
+      if (platform === 'tiktok' && diagnosis?.code === 'tiktok_challenge' && tiktokRecoveryAttempts < 2) {
+        tiktokRecoveryAttempts += 1;
+        setTimeout(() => { if (!cancelled) attempt(); }, tiktokRecoveryAttempts * 500);
+        return;
+      }
+      onError(message, diagnosis?.code);
+    });
+  };
+  attempt();
+
+  return () => {
+    cancelled = true;
+    const running = proc;
+    running?.kill('SIGTERM');
+    setTimeout(() => { try { running?.kill('SIGKILL'); } catch { /* already dead */ } }, 3000);
+  };
+}
+
+let phoneServer = null;
+let phoneKeepAwakeId = null;
+let phoneAccessError = '';
+let phoneBridge = null;
+let phoneOnline = true;
+
+// Where invites point. The override is for trying the page before it is published.
+const PHONE_PAGE_URL = process.env.DOWNROAD_PHONE_PAGE || 'https://grantosthedev.github.io/Downroad/phone/';
+
+// WebRTC hides this Mac's local address by default, which stops phones on the same Wi-Fi connecting directly.
+// The address is only ever sent encrypted, to phones that were invited.
+app.commandLine.appendSwitch('disable-features', 'WebRtcHideLocalIpsWithMdns');
+
+function sendPhoneRooms() {
+  if (!phoneBridge || phoneBridge.isDestroyed()) return;
+  phoneBridge.webContents.send('phone-bridge-rooms', store.get('phoneAccess').friends.filter(friend => friend.room).map(({ id, room, key }) => ({ id, room, key })));
+}
+
+function sendPhoneStatus(extra = {}) {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('phone-access-changed', { ...phoneAccessStatus(), ...extra });
+  }
+}
+
+// A hidden window holds the connections to phones, so they survive the main window closing.
+function updatePhoneBridge() {
+  if (!phoneServer?.running) {
+    phoneBridge?.destroy();
+    phoneBridge = null;
+    return;
+  }
+  if (phoneBridge && !phoneBridge.isDestroyed()) {
+    sendPhoneRooms();
+    return;
+  }
+  phoneOnline = true;
+  phoneBridge = new BrowserWindow({
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'phone-bridge-preload.js'),
+      backgroundThrottling: false,
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+  phoneBridge.webContents.on('render-process-gone', () => {
+    phoneBridge?.destroy();
+    phoneBridge = null;
+    setTimeout(updatePhoneBridge, 1000);
+  });
+  phoneBridge.loadURL(`http://127.0.0.1:${PHONE_PORT}/phone/bridge.html`).catch((error) => {
+    console.error('[phone-access] bridge failed to load:', error.message);
+  });
+}
+
+ipcMain.on('phone-bridge-ready', (event) => {
+  if (event.sender === phoneBridge?.webContents) sendPhoneRooms();
+});
+
+ipcMain.on('phone-bridge-online', (event, online) => {
+  if (event.sender !== phoneBridge?.webContents || online === phoneOnline) return;
+  phoneOnline = online === true;
+  sendPhoneStatus();
+});
+
+function recordPhoneSeen(id, device) {
+  const settings = store.get('phoneAccess');
+  const taken = settings.friends.map(friend => friend.name);
+  const connected = settings.friends.some(friend => friend.id === id && friend.pending);
+  const friends = settings.friends.map((friend) => {
+    if (friend.id !== id) return friend;
+    const { pending, ...seen } = friend;
+    return { ...seen, name: friend.name || nameForPhone(device, taken), lastUsedAt: Date.now() };
+  });
+  store.set('phoneAccess', { ...settings, friends });
+  sendPhoneStatus({ connectedId: connected ? id : null });
+}
+
+function getPhoneServer() {
+  if (phoneServer) return phoneServer;
+  phoneServer = createPhoneServer({
+    getFriends: () => store.get('phoneAccess').friends,
+    rendererDir: path.join(__dirname, 'renderer'),
+    onPhoneSeen: recordPhoneSeen,
+    handlers: {
+      fetchInfo: getVideoInfo,
+      fetchMedia: async (url) => {
+        if (!isValidURL(url)) throw new Error('That\'s not a valid URL. Paste a YouTube, Instagram, TikTok, or X link.');
+        await awaitYtdlpReady(url);
+        return fetchMediaInfo(url);
+      },
+      fetchCarousel: async (url) => {
+        if (!isValidURL(url)) throw new Error('That\'s not a valid URL. Paste a YouTube, Instagram, TikTok, or X link.');
+        await awaitYtdlpReady(url);
+        return fetchCarouselVideos(url);
+      },
+      proxyImage: fetchImageAsDataUri,
+      downloadMedia: downloadImage,
+      startVideo: startPhoneVideo,
+      freeBytes: checkDiskSpace,
+    },
+  });
+  return phoneServer;
+}
+
+async function applyPhoneAccess() {
+  const { enabled } = store.get('phoneAccess');
+  phoneAccessError = '';
+  try {
+    if (enabled) await getPhoneServer().start();
+    else if (phoneServer) await phoneServer.stop();
+  } catch (error) {
+    console.error('[phone-access] could not start:', error.message);
+    phoneAccessError = error.code === 'EADDRINUSE' ? 'port_in_use' : 'start_failed';
+  }
+  updatePhoneBridge();
+  const running = Boolean(phoneServer?.running);
+  if (running && phoneKeepAwakeId === null) {
+    phoneKeepAwakeId = powerSaveBlocker.start('prevent-app-suspension');
+  } else if (!running && phoneKeepAwakeId !== null) {
+    powerSaveBlocker.stop(phoneKeepAwakeId);
+    phoneKeepAwakeId = null;
+  }
+}
+
+function phoneAccessStatus() {
+  const { enabled, friends } = store.get('phoneAccess');
+  return {
+    enabled,
+    running: Boolean(phoneServer?.running),
+    online: phoneOnline,
+    error: phoneAccessError,
+    friends: friends.map(({ id, name, pending, createdAt, lastUsedAt }) => ({ id, name, pending: Boolean(pending), createdAt, lastUsedAt })),
+  };
+}
+
+ipcMain.handle('get-phone-access', () => phoneAccessStatus());
+
+ipcMain.handle('set-phone-access-enabled', async (_event, enabled) => {
+  store.set('phoneAccess', { ...store.get('phoneAccess'), enabled: enabled === true });
+  // Phones need Downroad running after a restart. Only changed here, so turning it off in System Settings sticks.
+  if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: enabled === true });
+  await applyPhoneAccess();
+  return phoneAccessStatus();
+});
+
+ipcMain.handle('add-phone', async () => {
+  const passcode = createPasscode();
+  const friend = {
+    id: crypto.randomUUID(),
+    name: '',
+    pending: true,
+    hash: hashPasscode(passcode),
+    ...await roomFromCode(passcode),
+    createdAt: Date.now(),
+  };
+  const settings = store.get('phoneAccess');
+  store.set('phoneAccess', { ...settings, friends: [...settings.friends, friend] });
+  sendPhoneRooms();
+  // This is the only time the passcode exists outside its hash, and it travels in
+  // the #fragment so it never reaches the website's server.
+  const inviteUrl = `${PHONE_PAGE_URL}#code=${passcode}`;
+  const qr = createQr(0, 'M');
+  qr.addData(inviteUrl);
+  qr.make();
+  return { id: friend.id, inviteUrl, qrImage: qr.createDataURL(6, 18) };
+});
+
+ipcMain.handle('rename-phone', (_event, id, value) => {
+  const name = String(value || '').replace(/[\x00-\x1f\x7f]/g, '').trim().slice(0, 40);
+  const settings = store.get('phoneAccess');
+  if (name) {
+    store.set('phoneAccess', { ...settings, friends: settings.friends.map(friend => (friend.id === id ? { ...friend, name } : friend)) });
+  }
+  return phoneAccessStatus();
+});
+
+ipcMain.handle('remove-phone', (_event, id) => {
+  const settings = store.get('phoneAccess');
+  store.set('phoneAccess', { ...settings, friends: settings.friends.filter(friend => friend.id !== id) });
+  phoneServer?.dropFriend(id);
+  sendPhoneRooms();
+  return phoneAccessStatus();
+});
+
 ipcMain.handle('cancel-download', async (_event, downloadId) => {
   function killEntry(entry) {
     entry.cancelled = true;
@@ -1171,6 +1409,9 @@ ipcMain.handle('save-file', async (_event, { defaultPath, content }) => {
 const CACHE_CLEAR_INTERVAL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 
 app.on('ready', () => {
+  applyPhoneAccess();
+  // Connections made before sleep are dead afterwards, and the relays do not always notice.
+  powerMonitor.on('resume', () => { if (phoneBridge && !phoneBridge.isDestroyed()) phoneBridge.reload(); });
   app.setName('Downroad');
   cleanStaleYtdlpTemp();
   try { fs.unlinkSync(path.join(app.getPath('userData'), 'youtube-cookies.txt')); } catch {}
@@ -1188,7 +1429,9 @@ app.on('ready', () => {
     });
   }
 
-  createWindow();
+  // Started by the Mac at login just to serve phones, so there is no reason to put a window in the way.
+  const startedForPhones = store.get('phoneAccess').enabled && app.getLoginItemSettings().wasOpenedAtLogin;
+  if (!startedForPhones) createWindow();
 
   const sendActivity = (data) => {
     if (mainWindow && !mainWindow.isDestroyed()) {
@@ -1262,7 +1505,7 @@ app.on('ready', () => {
     ytdlpUpdatePromise = null;
   });
 
-  mainWindow.webContents.once('did-finish-load', () => {
+  mainWindow?.webContents.once('did-finish-load', () => {
     if (!pendingActivityResult) {
       activityNotified = true;
       sendActivity({ type: 'ytdlp-check', status: needsInitialDownload ? 'downloading' : 'checking' });
@@ -1275,13 +1518,14 @@ app.on('window-all-closed', () => {
 });
 
 app.on('activate', () => {
-  if (BrowserWindow.getAllWindows().length === 0) {
+  if (!mainWindow) {
     createWindow();
   }
 });
 
 app.on('before-quit', () => {
   stopYoutubeRecovery();
+  phoneServer?.stop().catch(() => {});
   for (const [, entry] of activeDownloads) {
     try { entry.process.kill('SIGTERM'); } catch { /* already dead */ }
     setTimeout(() => {

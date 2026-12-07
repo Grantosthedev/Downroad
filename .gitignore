@@ -2,6 +2,9 @@ node_modules/
 out/
 bin/
 src/renderer/sentry-renderer.js
+src/renderer/phone/link.js
+src/renderer/phone/bridge.js
+docs/phone/
 .DS_Store
 *.log
 .env

@@ -22,6 +22,13 @@ test('classifies a dropped connection as an interrupted download', () => {
   assert.match(diagnosis.message, /Check your connection/);
 });
 
+test('passes a size cap to yt-dlp only when one is set', () => {
+  const base = { url: 'https://youtu.be/a', quality: '1080', outputPath: '/tmp', ffmpegDir: '/bin', platform: 'youtube', denoPath: '/missing' };
+  assert.equal(buildDownloadArgs(base).includes('--max-filesize'), false);
+  const capped = buildDownloadArgs({ ...base, maxFileSize: '2G' });
+  assert.equal(capped[capped.indexOf('--max-filesize') + 1], '2G');
+});
+
 test('finds downloads that would share a file in the same folder', () => {
   const active = new Map([
     ['running', { options: { url: 'https://youtu.be/a', outputPath: '/clips', title: 'Great: Video' } }],

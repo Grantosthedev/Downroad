@@ -6,10 +6,8 @@ This file is the working brief. Cursor rules in `.cursor/rules/` do not load in 
 
 ## Current state
 
-- Branch: `main`, clean, matches `origin/main`.
-- Version: `1.5.6` in `package.json`. That field is the only version. Electron reads it with `app.getVersion()`.
-- Latest tag: `v1.5.6`. Release notes: Instagram Reels save as video again.
-- Open draft PRs from Cursor: #3, #8 (conflicts with `main`), #9. Check `gh pr list` for the current state. Sentry backlog PRs were opened by a Cursor automation.
+- Version: `1.7.0` in `package.json`. That field is the only version. Electron reads it with `app.getVersion()`.
+- Check `git tag`, `gh release list`, and `gh pr list` for the current state. PR #11 is an older phone design that Phone Access replaced.
 - Website: https://grantosthedev.github.io/Downroad/ (source in `docs/`, deployed by `.github/workflows/pages.yml`).
 - Releases: https://github.com/Grantosthedev/Downroad/releases/latest
 
@@ -19,6 +17,9 @@ Do not start a release, bump the version, commit, or push unless the user asks.
 
 | Version | What it actually did |
 |---|---|
+| 1.7.0 | Phone Access. See that section. |
+| 1.6.1 | Instagram photos save at full size. `display_uri` is a 640px preview, and candidates have no `width`, so `bestImageUrl` reads the size from the `stp` token. |
+| 1.6.0 | Public X videos. |
 | 1.5.6 | Instagram Reels download as video. Share links, profile links, and `/reel/` links. Missing video file errors instead of saving the cover photo. |
 | 1.5.5 | YouTube recovery is automatic. Local PO-token provider (`bgutil`) starts in the background and retries. No cookie UI, no account connect. TikTok video downloads fixed. TikTok photo slideshows are still unsupported. |
 | 1.5.4 | Earlier YouTube session UX. Superseded by the automatic provider. Do not bring the manual session UI back. |
@@ -68,6 +69,26 @@ YouTube info/download goes through yt-dlp with the Deno JS runtime. On a recover
 Instagram order: normalize the URL (share links and profile links must become a canonical shortcode), try GraphQL with remote doc IDs, then embed/og, then yt-dlp. A Reel URL must stay a video. Cover-photo classification is a recurring bug. Relevant functions: `normalizeInstagramURL`, `isInstagramReelUrl`, `chooseInstagramVideoUrl`, `detectMediaType`, `isUsableMediaResult`.
 
 Auto-update uses Squirrel.Mac against `update.electronjs.org/Grantosthedev/Downroad/...`, with a GitHub Releases fallback. Do not clobber a `downloaded` state with a later "up to date" check. Packaged updates only work in a signed build, not `npm start`.
+
+## Phone Access
+
+Lets iPhones, Androids, and friends' phones use the app through the owner's Mac. Nothing to install on the phone, no accounts, no App Store app, no hosted backend. The phone and Mac talk directly over WebRTC. Do not bring back Tailscale or another tunnel.
+
+1. The invite (QR or link) opens a static page at `grantosthedev.github.io/Downroad/phone/`, with a random code in the `#fragment`.
+2. Both sides derive a private meeting room and key from the code (`roomFromCode`) and find each other through public Nostr relays, using `trystero`. Each invite has its own room, so friends never meet each other.
+3. `src/phone-link/protocol.js` carries web requests over the data channel. On the Mac, a hidden window (`phone-link/bridge.js`) passes `/api/` requests to `src/phone-access.js`, an Electron-free HTTP server on `127.0.0.1:48273`. `main.js` injects the download functions and stores only a hash of each code.
+
+About 10 to 25% of networks, mostly cellular, refuse direct connections. The phone says so (`blocked`). The fix is a TURN relay, which only the phone page needs, so it can be added without an app release.
+
+The phone page is the desktop UI. `scripts/build-phone-site.js` builds it from `src/renderer`, and `pages.yml` deploys it from `main`. It is newer than some people's Mac app, so never break an existing `/api/` route or message type. `link.js` and `bridge.js` in `src/renderer/phone/` are generated: edit `src/phone-link/` and run `npm run build:phone`.
+
+`phone/web-api.js` is the browser implementation of `window.api`. Any new `window.api` method used by `renderer.js` needs a matching entry there. Phone-only CSS goes in `phone.css` under `html.phone-web`.
+
+To try it before the page is published, set `DOWNROAD_PHONE_PAGE` to any https address that forwards to port 48273. The app's own server also serves the page.
+
+Saving: the phone fetches the finished file first, then a tap opens `navigator.share`, because Safari only allows it right after a tap. Over 256 MB falls back to Files. Android skips the share sheet and downloads directly, which lands in the gallery. Everything waiting goes in one save sheet: a new sheet must never replace one that is waiting, or those files are lost. The renderer calls the phone-only `finishCarousel` when a carousel is done. iOS drops background pages, so unsaved downloads are kept in `downroad.pending` and picked up on load, and a cut transfer resumes with a `Range` request.
+
+Phone Access only works while the app is running, so closing the window does not quit the app when it is on. Turning it on also makes the packaged app open at login, without a window. When the Mac is off, the phone page keeps links in `downroad.later` and downloads them the next time the page is open and the Mac answers. Never trust a save path, or any host outside the allowlists, from a phone. Friends must never see the owner's projects, history, folders, or settings.
 
 ## Release
 

@@ -4,7 +4,14 @@ const { spawnSync } = require('child_process');
 
 const ROOT = path.join(__dirname, '..');
 const INCLUDED_DIRS = ['scripts', 'src', 'test'];
-const SKIPPED_FILES = new Set(['src/renderer/sentry-renderer.js']);
+const SKIPPED_FILES = new Set([
+  'src/renderer/sentry-renderer.js',
+  'src/renderer/phone/link.js',
+  'src/renderer/phone/bridge.js',
+  // Browser modules, checked by esbuild when they are bundled.
+  'src/phone-link/page.js',
+  'src/phone-link/bridge.js',
+]);
 let failed = false;
 
 function walk(dir) {

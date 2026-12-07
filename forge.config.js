@@ -12,6 +12,10 @@ module.exports = {
     name: 'Downroad',
     appBundleId: 'com.grantosthedev.downroad',
     icon: path.join(__dirname, 'assets', 'icon'),
+    extendInfo: {
+      // macOS asks before an app may reach phones on the same Wi-Fi.
+      NSLocalNetworkUsageDescription: 'Lets phones you invited connect to Downroad over your Wi-Fi.',
+    },
     extraResource: [
       path.join(__dirname, 'bin', 'yt-dlp_macos'),
       path.join(__dirname, 'bin', 'deno'),

@@ -338,6 +338,7 @@ function buildDownloadArgs({
   platform,
   denoPath = getDenoPath(),
   recoveryArgs = [],
+  maxFileSize,
 }) {
   // When no title is provided (instant download), let yt-dlp resolve the filename from metadata
   const safeName = title ? sanitizeFilename(title) : '';
@@ -354,6 +355,7 @@ function buildDownloadArgs({
     '--buffer-size', '64K',
     ...youtubeRuntimeArgs(isYouTube ? 'youtube' : platform, denoPath),
     ...(isYouTube ? recoveryArgs : []),
+    ...(maxFileSize ? ['--max-filesize', maxFileSize] : []),
   ];
 
   if (quality === 'audio') {
