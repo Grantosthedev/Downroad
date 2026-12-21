@@ -3100,7 +3100,7 @@ async function handleDownload() {
   try {
     const result = await window.api.startDownload({
       url: urlInput.value.trim(),
-      quality: state.selectedQuality,
+      quality: qualityForThisVideo(),
       startTime: startTime.value,
       endTime: endTime.value,
       outputPath: state.downloadPath,
@@ -3109,7 +3109,7 @@ async function handleDownload() {
       duration: state.videoInfo.duration || 0,
     });
 
-    addDownloadToQueue(result.id, state.videoInfo.title, state.selectedQuality);
+    addDownloadToQueue(result.id, state.videoInfo.title, qualityForThisVideo());
     downloadBtn.classList.add('kick');
     downloadBtn.addEventListener('animationend', () => downloadBtn.classList.remove('kick'), { once: true });
     if (!state.queueOpen) openQueue();
@@ -3340,6 +3340,14 @@ function qualityToLabel(quality) {
   return `${h}p`;
 }
 
+// The chosen quality, or what this video has instead when it does not come in that quality.
+function qualityForThisVideo() {
+  const isResolution = /^\d+$/.test(state.selectedQuality);
+  return isResolution && state.videoInfo?.formats?.length
+    ? state.selectedResolutionHeight || state.selectedQuality
+    : state.selectedQuality;
+}
+
 // When "best" is selected, show "Best / 4K" so users know it adapts to the video
 function bestLabel(formats) {
   return formats?.[0] ? `Best / ${formats[0].label}` : 'Best';
@@ -3486,10 +3494,9 @@ function updateQualityLabels(platform, contentType) {
           // Fall back to the next highest available resolution
           const fallback = formats.find(f => f.height <= selectedH) || formats[formats.length - 1];
           const originalLabel = qualityToLabel(state.selectedQuality);
-          state.selectedQuality = String(fallback.height);
+          // Only for this video. Saving it would lower the quality of every video after this one.
           state.selectedResolutionHeight = String(fallback.height);
           qualityBtnLabel.textContent = fallback.label;
-          window.api.setSetting('quality', state.selectedQuality);
           showStatus('info', `${originalLabel} not available, using ${fallback.label}`);
           // Rebuild dropdown to reflect the new active item
           buildQualityDropdown(formats, state.selectedResolutionHeight);

@@ -14,14 +14,54 @@ const RECOVERABLE_CODES = new Set([
   'login_required',
   'po_token_required',
   'sabr_only',
+  'session_rejected',
+  'format_unavailable',
+  'legacy_format_only',
+  'extractor_regression',
+  'js_runtime_missing',
 ]);
+
+// Another client can refuse a video the first one could see, so these only count once a retry is under way.
+const RECOVERABLE_AFTER_FIRST_RETRY = new Set(['unavailable', 'upstream_error']);
+
+// YouTube keeps cutting clients down to one 360p file (mweb in 2026), so it must never be the only client here.
+// These differ from yt-dlp's own defaults, which have already failed by the time they are used.
+const RECOVERY_CLIENTS = 'tv_simply,web_embedded';
+const LAST_RESORT_CLIENTS = 'default,web_embedded,mweb';
 
 let providerProcess = null;
 let providerBaseUrl = '';
 let providerStartup = null;
 
-function isYoutubeRecoveryError(errorOrDiagnosis) {
-  return RECOVERABLE_CODES.has(errorOrDiagnosis?.code);
+function isYoutubeRecoveryError(errorOrDiagnosis, { retrying = false } = {}) {
+  const code = errorOrDiagnosis?.code;
+  return RECOVERABLE_CODES.has(code) || (retrying && RECOVERABLE_AFTER_FIRST_RETRY.has(code));
+}
+
+// Returns a function that takes each failure and gives the options for the next attempt, or null to give up.
+// Only the last attempt may accept YouTube's 360p file.
+function createYoutubeRetry({ refreshEngine = async () => false, startProvider = ensureYoutubeRecovery } = {}) {
+  let attempts = null;
+  return async (failure) => {
+    if (!isYoutubeRecoveryError(failure, { retrying: attempts !== null })) return null;
+    if (!attempts) {
+      const engineUpdated = await refreshEngine().catch(() => false);
+      const providerArgs = await startProvider().catch((error) => {
+        console.warn('[youtube-recovery] continuing without the PO-token provider:', error.message);
+        return [];
+      });
+      attempts = [
+        ...(engineUpdated ? [{ recoveryArgs: providerArgs }] : []),
+        { recoveryArgs: [...providerArgs, ...clientArgs(RECOVERY_CLIENTS)] },
+        { recoveryArgs: [...providerArgs, ...clientArgs(LAST_RESORT_CLIENTS)], allowLegacyFormat: true },
+      ];
+    }
+    return attempts.shift() || null;
+  };
+}
+
+function clientArgs(clients) {
+  return ['--extractor-args', `youtube:player_client=${clients}`];
 }
 
 function findOpenPort() {
@@ -82,12 +122,11 @@ async function waitForProvider(baseUrl, proc, timeoutMs = 10000) {
   throw lastError || new Error('PO-token provider did not become ready');
 }
 
-function recoveryArgs(baseUrl = providerBaseUrl) {
+function providerArgs(baseUrl = providerBaseUrl) {
   const pluginDir = getYtdlpPluginDir();
   if (!baseUrl) return [];
   return [
     '--plugin-dirs', pluginDir,
-    '--extractor-args', 'youtube:player_client=mweb',
     '--extractor-args', `youtubepot-bgutilhttp:base_url=${baseUrl}`,
   ];
 }
@@ -97,7 +136,7 @@ async function ensureYoutubeRecovery() {
   if (providerProcess?.exitCode === null && providerBaseUrl) {
     try {
       await pingProvider(providerBaseUrl);
-      return recoveryArgs();
+      return providerArgs();
     } catch {
       stopYoutubeRecovery();
     }
@@ -144,7 +183,7 @@ async function ensureYoutubeRecovery() {
     try {
       const health = await waitForProvider(baseUrl, proc);
       console.log(`[youtube-recovery] provider ready: ${health.version || 'unknown version'}`);
-      return recoveryArgs(baseUrl);
+      return providerArgs(baseUrl);
     } catch (error) {
       try { proc.kill('SIGTERM'); } catch {}
       throw error;
@@ -171,9 +210,10 @@ function stopYoutubeRecovery() {
 }
 
 module.exports = {
+  createYoutubeRetry,
   ensureYoutubeRecovery,
   isYoutubeRecoveryError,
   pingProvider,
-  recoveryArgs,
+  providerArgs,
   stopYoutubeRecovery,
 };

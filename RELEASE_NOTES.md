@@ -1,7 +1,10 @@
-Use Downroad from your phone.
+YouTube downloads in full quality again.
 
-- Turn on Phone Access in Settings, click Add Phone, and scan the code. Nothing to install on the phone and no account needed.
-- Downloads run on your Mac and save to Photos on iPhone, or to your downloads on Android.
-- If your Mac is off, save links on the phone. They download when it's back.
-- Invite friends. Each phone can be removed at any time, and nobody sees your history or folders.
-- Cancelling a download or downloading the same thing twice no longer breaks other downloads.
+- YouTube videos no longer get stuck at 360p.
+- Shorts now save at the quality you pick. 1080p used to save a much smaller video.
+- One low-quality video no longer lowers the quality of every download after it.
+- Links that YouTube rejects are retried in more ways before they fail.
+- A failed download engine update no longer blocks every download.
+- The download engine now stays up to date while Downroad is open.
+
+If your saved quality was below 720p, it goes back to Best once. You can change it again any time.

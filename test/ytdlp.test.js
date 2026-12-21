@@ -12,6 +12,8 @@ const {
   contextualizeDiagnosis,
   diagnoseYtdlpError,
   findConflictingDownload,
+  extractAvailableQualities,
+  hasOnlyLegacyFormat,
   removePartialDownloadFiles,
   youtubeRuntimeArgs,
 } = require('../src/ytdlp');
@@ -256,4 +258,36 @@ test('reports a final playback rejection without asking for cookies', () => {
   const diagnosis = diagnoseYtdlpError('Sign in to confirm you’re not a bot');
   assert.match(contextualizeDiagnosis(diagnosis).message, /automatic recovery/i);
   assert.doesNotMatch(contextualizeDiagnosis(diagnosis).message, /cookie|connect/i);
+});
+
+test('names qualities the way YouTube does, whichever way up the video is', () => {
+  const labels = (sizes) => extractAvailableQualities(sizes.map(([width, height]) => ({ width, height, vcodec: 'avc1' })))
+    .map(quality => `${quality.label}:${quality.height}`);
+  assert.deepEqual(labels([[1080, 1920], [720, 1280], [480, 854], [360, 640]]), ['1080p:1080', '720p:720', '480p:480', '360p:360']);
+  assert.deepEqual(labels([[3840, 1600], [1920, 800], [1280, 534]]), ['4K:2160', '1080p:1080', '720p:720']);
+  assert.deepEqual(labels([[1440, 1080], [320, 240]]), ['1080p:1080', '240p:240']);
+});
+
+test('spots a session that YouTube limited to its old 360p file', () => {
+  const legacy = { format_id: '18', height: 360, vcodec: 'avc1' };
+  const audio = { format_id: '140', vcodec: 'none' };
+  assert.equal(hasOnlyLegacyFormat([legacy, audio]), true);
+  assert.equal(hasOnlyLegacyFormat([legacy, { format_id: '134', height: 360, vcodec: 'avc1' }]), false);
+  assert.equal(hasOnlyLegacyFormat([audio]), false);
+});
+
+test('only the last attempt may download the old 360p file', () => {
+  const base = { url: 'https://youtu.be/a', outputPath: '/tmp', ffmpegDir: '/bin', platform: 'youtube', denoPath: '/missing' };
+  const selector = (options) => { const args = buildDownloadArgs({ ...base, ...options }); return args[args.indexOf('-f') + 1]; };
+  for (const quality of ['best', '1080', 'audio']) {
+    assert.match(selector({ quality }), /best\[format_id!=18\]$/);
+    assert.match(selector({ quality, allowLegacyFormat: true }), /\/best$/);
+  }
+  assert.match(selector({ quality: '1080' }), /\[aspect_ratio<1\]\[width<=1080\]\[height<=1920\]/);
+});
+
+test('recognises rejections that a retry can get past', () => {
+  assert.equal(diagnoseYtdlpError('ERROR: [youtube] a: The page needs to be reloaded.').code, 'session_rejected');
+  assert.equal(diagnoseYtdlpError('ERROR: [youtube] a: Requested format is not available. Use --list-formats').code, 'format_unavailable');
+  assert.equal(diagnoseYtdlpError('ERROR: [youtube] a: Please sign in. Use --cookies').code, 'login_required');
 });

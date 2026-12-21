@@ -167,3 +167,15 @@ test('rolls back the binary when metadata cannot be committed', async (t) => {
 
   assert.equal(fs.readFileSync(dest, 'utf8'), 'working-engine');
 });
+
+test('an update clears partial engines left by earlier updates', async (t) => {
+  const userBinDir = tempDir(t);
+  fs.writeFileSync(path.join(userBinDir, 'yt-dlp_macos.download-1-2'), 'partial');
+  await installReleaseAsset(ASSET, {
+    userBinDir,
+    download: async (_url, dest) => fs.writeFileSync(dest, 'new'),
+    prepare: async () => {},
+    validate: async () => FIXED_VERSION,
+  });
+  assert.deepEqual(fs.readdirSync(userBinDir).filter(file => file.includes('.download-')), []);
+});

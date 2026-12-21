@@ -1,4 +1,4 @@
-const { spawn } = require('child_process');
+const childProcess = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const {
@@ -13,6 +13,28 @@ const {
 const { reportError } = require('./sentry-report');
 const { YTDLP_CHANNEL } = require('./ytdlp-release');
 const path = require('path');
+
+let runningEngines = 0;
+
+function spawn(command, args, options) {
+  const proc = childProcess.spawn(command, args, options);
+  if (command === getYtdlpPath()) {
+    runningEngines += 1;
+    let counted = true;
+    const release = () => {
+      if (counted) runningEngines -= 1;
+      counted = false;
+    };
+    proc.once('close', release);
+    proc.once('error', release);
+  }
+  return proc;
+}
+
+// yt-dlp reads its own file while it runs, so the file must not be replaced under it.
+function isEngineBusy() {
+  return runningEngines > 0;
+}
 
 // Remove stale PyInstaller temp dirs (_MEI*) that accumulate when yt-dlp is
 // killed mid-run or the disk fills up. Each one is ~45 MB so even a handful
@@ -44,7 +66,8 @@ const ERROR_RULES = [
   { code: 'tiktok_login_required', pattern: /\[TikTok\].*(?:requiring login|login required|logged.in users|fresh cookies)/is, message: 'TikTok requires a logged-in session for this video. Open it in TikTok to confirm it is available, then try again later.' },
   { code: 'x_login_required', pattern: /\[twitter\].*(?:requires authentication|not authorized|protected tweet)/i, message: 'This X post is private or locked. Downroad can only download public videos.' },
   { code: 'x_no_video', pattern: /\[twitter\].*(?:No video could be found|is not a video)/i, message: 'No video on this X post. Photo and text posts are not supported.' },
-  { code: 'login_required', pattern: /login.*page|locked behind|sign in to confirm you.re not a bot/i, message: 'YouTube rejected this playback request. Downroad tried automatic recovery, but YouTube still refused it.' },
+  { code: 'login_required', pattern: /login.*page|locked behind|sign in to confirm you.re not a bot|\[youtube\].*please sign in/i, message: 'YouTube rejected this playback request. Downroad tried automatic recovery, but YouTube still refused it.' },
+  { code: 'session_rejected', pattern: /page needs to be reloaded/i, message: 'YouTube rejected this playback session. Downroad tried automatic recovery, but YouTube still refused it. Wait a moment and try again.' },
   { code: 'unsupported_url', pattern: /Unsupported URL/i, message: 'This URL type isn\'t supported yet. Downroad handles videos and audio. Image-only posts aren\'t supported via this method.' },
   { code: 'js_runtime_missing', pattern: /No supported JavaScript runtime|JavaScript runtime.*(?:missing|unavailable|unsupported)/i, message: 'YouTube challenge support is unavailable. Reinstall or update Downroad to restore the bundled runtime.' },
   { code: 'po_token_required', pattern: /PO Token.*(?:required|not provided|missing)|missing.*PO Token/i, message: 'YouTube rejected this playback session. Update the download engine and try again.' },
@@ -61,6 +84,7 @@ const ERROR_RULES = [
   { code: 'incomplete_download', pattern: /Incomplete data|incomplete read|\d+ bytes read, \d+ more expected/i, message: 'Download was interrupted. Check your connection and try again.' },
   { code: 'platform_unreachable', pattern: /unable to download webpage/i, message: 'Couldn\'t reach the platform. Check your internet or update the download engine.' },
   { code: 'engine_corrupt', pattern: /Got error.*Traceback|ModuleNotFoundError|ImportError/i, message: 'The download engine is corrupted or incompatible. Update it in Settings.' },
+  { code: 'format_unavailable', pattern: /requested format is not available|only images are available/i, message: 'YouTube did not offer a playable version of this video. Wait a moment and try again.' },
 ];
 
 function diagnoseYtdlpError(stderr) {
@@ -212,7 +236,7 @@ function fetchVideoInfo(url, platform, options = {}) {
     });
 
     cleanStaleYtdlpTemp();
-    const timeout = platform === 'instagram' || platform === 'tiktok' || platform === 'x' ? 60000 : 30000;
+    const timeout = 60000;
     const proc = spawn(ytdlp, args);
     let stdout = '';
     let stderr = '';
@@ -257,6 +281,7 @@ function fetchVideoInfo(url, platform, options = {}) {
           return;
         }
         const formats = info.formats || [];
+        const legacyOnly = platform === 'youtube' && !options.allowLegacyFormat && hasOnlyLegacyFormat(formats);
         let estimatedFileSize = 0;
         for (let i = formats.length - 1; i >= 0; i--) {
           const f = formats[i];
@@ -266,7 +291,7 @@ function fetchVideoInfo(url, platform, options = {}) {
           }
         }
 
-        resolve({
+        const result = {
           id: info.id,
           title: info.title || 'Unknown Title',
           duration: info.duration || 0,
@@ -287,7 +312,15 @@ function fetchVideoInfo(url, platform, options = {}) {
           platform: platform || 'youtube',
           mediaType,
           estimatedFileSize,
-        });
+        };
+        if (legacyOnly) {
+          const error = new Error('YouTube only offered this video in 360p.');
+          error.code = 'legacy_format_only';
+          error.info = result;
+          reject(error);
+          return;
+        }
+        resolve(result);
       } catch (e) {
         reportYtdlpFailure(e, { phase: 'parse-info', platform });
         reject(new Error('Failed to parse video information.'));
@@ -303,10 +336,48 @@ function fetchVideoInfo(url, platform, options = {}) {
   });
 }
 
+// Format 18 is one old 360p file. When it is all YouTube lists, the session was limited, not the video:
+// real low-resolution videos still come with separate video and audio streams.
+const LEGACY_FORMAT_ID = '18';
+
+function hasOnlyLegacyFormat(formats) {
+  const videos = formats.filter(f => f.height && f.vcodec !== 'none');
+  return videos.length > 0 && videos.every(f => String(f.format_id) === LEGACY_FORMAT_ID);
+}
+
+const QUALITY_TIERS = [144, 240, 360, 480, 720, 1080, 1440, 2160, 4320];
+const longSideFor = (tier) => Math.ceil((tier * 16) / 9);
+
+// "1080p" means a frame that fits 1920x1080 either way up. A 1080x1920 Short and a 1920x800 film are both 1080p,
+// so height alone gives the wrong answer for both.
+function qualityTier({ width, height }) {
+  if (!width) return height;
+  const short = Math.min(width, height);
+  const long = Math.max(width, height);
+  return QUALITY_TIERS.find(tier => short <= tier && long <= longSideFor(tier)) || short;
+}
+
+function youtubeFormatSelector(quality, allowLegacyFormat) {
+  const audio = ['bestaudio[acodec^=mp4a]', 'bestaudio'];
+  const withAudio = (video) => audio.map(track => `${video}+${track}`);
+  const best = allowLegacyFormat ? 'best' : `best[format_id!=${LEGACY_FORMAT_ID}]`;
+  const choices = [];
+  if (/^\d+$/.test(quality)) {
+    const long = longSideFor(Number(quality));
+    const fits = [
+      `[aspect_ratio>=1][height<=${quality}][width<=${long}]`,
+      `[aspect_ratio<1][width<=${quality}][height<=${long}]`,
+    ];
+    choices.push(...fits.flatMap(fit => withAudio(`bestvideo${fit}`)), ...fits.map(fit => `${best}${fit}`));
+  }
+  choices.push(...withAudio('bestvideo'), best);
+  return choices.join('/');
+}
+
 function extractAvailableQualities(formats) {
   const heightSet = new Set();
   for (const f of formats) {
-    if (f.height && f.vcodec !== 'none') heightSet.add(f.height);
+    if (f.height && f.vcodec !== 'none') heightSet.add(qualityTier(f));
   }
   const sorted = [...heightSet].sort((a, b) => b - a);
   const seen = new Set();
@@ -338,6 +409,7 @@ function buildDownloadArgs({
   platform,
   denoPath = getDenoPath(),
   recoveryArgs = [],
+  allowLegacyFormat = false,
   maxFileSize,
 }) {
   // When no title is provided (instant download), let yt-dlp resolve the filename from metadata
@@ -359,27 +431,14 @@ function buildDownloadArgs({
   ];
 
   if (quality === 'audio') {
-    args.push('-f', 'bestaudio[ext=m4a]/bestaudio/best');
+    const fallback = isYouTube && !allowLegacyFormat ? `best[format_id!=${LEGACY_FORMAT_ID}]` : 'best';
+    args.push('-f', `bestaudio[ext=m4a]/bestaudio/${fallback}`);
     args.push('-x', '--audio-format', 'm4a', '--audio-quality', '0');
     args.push('-o', path.join(outputPath, outputTemplate));
   } else if (isYouTube) {
-    const isNumericHeight = /^\d+$/.test(quality);
-    if (isNumericHeight) {
-      const h = quality;
-      args.push(
-        '-f',
-        `bestvideo[height=${h}]+bestaudio[acodec^=mp4a]/bestvideo[height=${h}]+bestaudio/bestvideo[height<=${h}]+bestaudio[acodec^=mp4a]/bestvideo[height<=${h}]+bestaudio/best[height<=${h}]/best`,
-        '--merge-output-format', 'mp4',
-      );
-    } else {
-      args.push(
-        '-f',
-        'bestvideo+bestaudio[acodec^=mp4a]/bestvideo+bestaudio/best',
-        '--merge-output-format', 'mp4',
-      );
-    }
+    args.push('-f', youtubeFormatSelector(quality, allowLegacyFormat), '--merge-output-format', 'mp4');
     // Sort by resolution first, then prefer H.264 video and AAC audio for reliability
-    args.push('-S', 'res,vcodec:avc,acodec:mp4a');
+    args.push('-S', `${/^\d+$/.test(quality) ? `res:${quality}` : 'res'},vcodec:avc,acodec:mp4a`);
     args.push('-o', path.join(outputPath, outputTemplate));
   } else if (platform === 'instagram') {
     args.push(
@@ -945,6 +1004,9 @@ function fetchInstagramMediaViaYtdlp(url) {
 
 module.exports = {
   buildDownloadArgs,
+  extractAvailableQualities,
+  hasOnlyLegacyFormat,
+  isEngineBusy,
   buildInfoArgs,
   chooseInstagramFileUrl,
   chooseInstagramVideoUrl,

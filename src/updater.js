@@ -211,13 +211,13 @@ function writeEngineMetadata(metadata, userBinDir = getUserBinDir()) {
   fs.renameSync(temp, target);
 }
 
-function shouldThrottleYtdlpCheck({ currentVersion, metadata, storedState, now = Date.now() }) {
+function shouldThrottleYtdlpCheck({ currentVersion, metadata, storedState, now = Date.now(), maxAgeMs = CHECK_INTERVAL_MS }) {
   const checkedAt = Math.max(Number(metadata?.checkedAt) || 0, Number(storedState?.checkedAt) || 0);
   return Boolean(
     currentVersion
     && isSupportedYtdlpVersion(currentVersion)
     && metadata?.channel === YTDLP_CHANNEL
-    && (now - checkedAt) < CHECK_INTERVAL_MS
+    && (now - checkedAt) < maxAgeMs
   );
 }
 
@@ -231,6 +231,15 @@ function preserveSupportedEngine(currentVersion, updateResult) {
     skipped: true,
     updateError: updateResult?.error || 'Optional engine update failed',
   };
+}
+
+// Quitting during an update leaves a 37 MB partial engine behind.
+function removeAbandonedDownloads(destPath) {
+  const prefix = `${path.basename(destPath)}.download-`;
+  for (const file of fs.readdirSync(path.dirname(destPath))) {
+    if (!file.startsWith(prefix)) continue;
+    try { fs.unlinkSync(path.join(path.dirname(destPath), file)); } catch { /* try again next update */ }
+  }
 }
 
 async function installReleaseAsset(asset, options = {}) {
@@ -249,6 +258,7 @@ async function installReleaseAsset(asset, options = {}) {
   }
 
   fs.mkdirSync(userBinDir, { recursive: true });
+  removeAbandonedDownloads(destPath);
   try {
     await download(asset.downloadUrl, candidatePath, asset.sha256);
     fs.chmodSync(candidatePath, 0o755);
@@ -338,7 +348,8 @@ async function initializeYtdlpInternal() {
           channel: YTDLP_CHANNEL,
           version,
           bundled: true,
-          checkedAt: Date.now(),
+          // The bundled copy is as old as the app release, so it has not been checked against the latest one.
+          checkedAt: 0,
         }, userBinDir);
       } catch (error) {
         try { fs.unlinkSync(destPath); } catch {}
@@ -427,15 +438,17 @@ async function checkYtdlpUpdate() {
   }
 }
 
-async function ensureYtdlpFresh(store) {
+async function ensureYtdlpFresh(store, { maxAgeMs } = {}) {
+  let current = null;
   try {
-    const current = await getCurrentYtdlpVersion();
+    current = await getCurrentYtdlpVersion();
     const metadata = readEngineMetadata();
     const storedState = store?.get('ytdlpEngineState') || {};
     const canThrottle = shouldThrottleYtdlpCheck({
       currentVersion: current,
       metadata,
       storedState,
+      maxAgeMs,
     });
 
     if (canThrottle) {
@@ -464,7 +477,7 @@ async function ensureYtdlpFresh(store) {
           checkedAt: Date.now(),
         });
       }
-      return result;
+      return preserveSupportedEngine(current, result);
     }
 
     const checkedState = { channel: YTDLP_CHANNEL, version: current, checkedAt: Date.now() };
@@ -473,7 +486,7 @@ async function ensureYtdlpFresh(store) {
     return { success: true, version: current, channel: YTDLP_CHANNEL, skipped: true };
   } catch (err) {
     console.error('[updater] auto-update check failed:', err.message);
-    return { success: false, error: err.message };
+    return preserveSupportedEngine(current, { success: false, error: err.message });
   }
 }
 

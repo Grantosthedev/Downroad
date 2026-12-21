@@ -6,7 +6,7 @@ This file is the working brief. Cursor rules in `.cursor/rules/` do not load in 
 
 ## Current state
 
-- Version: `1.7.0` in `package.json`. That field is the only version. Electron reads it with `app.getVersion()`.
+- Version: `1.7.1` in `package.json`. That field is the only version. Electron reads it with `app.getVersion()`.
 - Check `git tag`, `gh release list`, and `gh pr list` for the current state. PR #11 is an older phone design that Phone Access replaced.
 - Website: https://grantosthedev.github.io/Downroad/ (source in `docs/`, deployed by `.github/workflows/pages.yml`).
 - Releases: https://github.com/Grantosthedev/Downroad/releases/latest
@@ -17,6 +17,7 @@ Do not start a release, bump the version, commit, or push unless the user asks.
 
 | Version | What it actually did |
 |---|---|
+| 1.7.1 | YouTube recovery no longer ends in 360p, Shorts match the chosen quality, and engine update failures no longer block downloads. |
 | 1.7.0 | Phone Access. See that section. |
 | 1.6.1 | Instagram photos save at full size. `display_uri` is a 640px preview, and candidates have no `width`, so `bestImageUrl` reads the size from the `stp` token. |
 | 1.6.0 | Public X videos. |
@@ -64,7 +65,7 @@ Settings live in `electron-store` (`src/main.js` defaults): `downloadPath` (`~/D
 
 Download path: renderer calls `start-download` or `download-image`. Main resolves the project subfolder, runs yt-dlp or the image downloader, writes history, optionally reveals in Finder. Max 5 concurrent downloads (`MAX_CONCURRENT` in `renderer.js`).
 
-YouTube info/download goes through yt-dlp with the Deno JS runtime. On a recoverable YouTube error, main starts the bgutil provider and retries with `player_client=mweb` plus the plugin. Provider lifecycle is in `youtube-recovery.js`. Kill it on quit via `stopYoutubeRecovery()`.
+YouTube info/download goes through yt-dlp with the Deno JS runtime. On a recoverable YouTube error, `createYoutubeRetry` updates yt-dlp if it can, starts the bgutil provider, and retries with other clients. Provider lifecycle is in `youtube-recovery.js`. Kill it on quit via `stopYoutubeRecovery()`.
 
 Instagram order: normalize the URL (share links and profile links must become a canonical shortcode), try GraphQL with remote doc IDs, then embed/og, then yt-dlp. A Reel URL must stay a video. Cover-photo classification is a recurring bug. Relevant functions: `normalizeInstagramURL`, `isInstagramReelUrl`, `chooseInstagramVideoUrl`, `detectMediaType`, `isUsableMediaResult`.
 
@@ -140,6 +141,9 @@ Known failures that have already shipped once:
 - Instagram "copy link" (`/share/...`) failed while the URL-bar `/reel/...` link worked. Normalize before fetch.
 - Instagram GraphQL `doc_id`s die every few weeks. Update `config/instagram-config.json` on `main` before cutting an app release.
 - YouTube 403 / "sign in" is the PO-token path. Do not add a cookies or "connect YouTube" screen.
+- YouTube limits some clients to one 360p file (format 18). `mweb` was the only recovery client, so every recovered video was 360p. Only the last retry may accept format 18. Check each client's real maximum with `yt-dlp -F` before changing the lists in `youtube-recovery.js`.
+- Falling back to a lower quality used to save it as the user's setting, so one bad video lowered every later one. Never save a fallback.
+- Never compare quality by height alone: a 1080p Short is 1920 tall. Use `qualityTier`.
 - A background update check used to wipe a downloaded update. `selectAppUpdateState` must keep `downloaded`.
 - Bundled `deno`, `bgutil-pot`, and yt-dlp must be signed inside the app or notarization fails (`scripts/sign-bundled-runtimes.js`).
 - `bin/runtime-manifest.json` architecture must be `arm64` or the release workflow fails.

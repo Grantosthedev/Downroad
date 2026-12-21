@@ -111,3 +111,9 @@ test('identifies TikTok photo posts and creates safe filenames', () => {
   assert.equal(sanitizeFilename('../bad:name?.mp4 '), '-bad-name-.mp4');
   assert.equal(sanitizeFilename('...'), 'download');
 });
+
+test('repairs a saved quality that was lowered by fallbacks', () => {
+  const { repairLoweredQuality } = require('../src/utils');
+  for (const stuck of ['360', '426', '480', '640', '854', '1920']) assert.equal(repairLoweredQuality(stuck), 'best');
+  for (const chosen of ['best', 'audio', '720', '1080', '2160']) assert.equal(repairLoweredQuality(chosen), chosen);
+});

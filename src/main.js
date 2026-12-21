@@ -24,15 +24,14 @@ const { selectAppUpdateState } = require('./app-update-state');
 const createQr = require('qrcode-generator');
 const { roomFromCode } = require('./phone-link/protocol');
 const { createPasscode, createPhoneServer, hashPasscode, nameForPhone, PHONE_PORT } = require('./phone-access');
-const { fetchVideoInfo, findConflictingDownload, removePartialDownloadFiles, startDownload, fetchCarouselVideos, fetchInstagramMediaViaYtdlp, cleanStaleYtdlpTemp } = require('./ytdlp');
+const { fetchVideoInfo, findConflictingDownload, removePartialDownloadFiles, startDownload, fetchCarouselVideos, fetchInstagramMediaViaYtdlp, cleanStaleYtdlpTemp, isEngineBusy } = require('./ytdlp');
 const { initializeYtdlp, updateYtdlp, getCurrentYtdlpVersion, checkAppUpdate, checkYtdlpUpdate, ensureYtdlpFresh } = require('./updater');
 const { nextEngineReadinessError } = require('./ytdlp-readiness');
 const { validateDenoRuntime } = require('./runtime-readiness');
-const { isValidURL, detectPlatform, normalizePlatformURL, binaryExists, getYtdlpPath, getBundledYtdlpPath, getUserBinDir, getFfmpegPath, pathExists, checkDiskSpace, sanitizeFilename } = require('./utils');
+const { isValidURL, detectPlatform, normalizePlatformURL, binaryExists, getYtdlpPath, getBundledYtdlpPath, getUserBinDir, getFfmpegPath, pathExists, checkDiskSpace, sanitizeFilename, repairLoweredQuality } = require('./utils');
 const { fetchMediaInfo, downloadImage, fetchImageAsDataUri, setYtdlpFetcher } = require('./media-fetcher');
 const {
-  ensureYoutubeRecovery,
-  isYoutubeRecoveryError,
+  createYoutubeRetry,
   stopYoutubeRecovery,
 } = require('./youtube-recovery');
 
@@ -211,6 +210,12 @@ const store = new Store({
   },
 });
 
+// Until 1.7.0 a video without the chosen quality lowered the saved setting for every later video.
+if (!store.get('loweredQualityRepaired')) {
+  store.set('quality', repairLoweredQuality(store.get('quality')));
+  store.set('loweredQualityRepaired', true);
+}
+
 function nt(unhinged, professional, diabolical) {
   const mode = store.get('mode');
   if (mode === 'professional') return professional;
@@ -266,19 +271,52 @@ const activeDownloads = new Map();
 let ytdlpUpdatePromise = null;
 let ytdlpReadyError = null;
 let denoReadinessPromise = null;
-let denoReadyError = null;
+
+// Swaps in a newer yt-dlp if there is one. Returns true only when the engine actually changed.
+async function refreshEngine(options) {
+  if (ytdlpUpdatePromise) {
+    await ytdlpUpdatePromise;
+    return false;
+  }
+  if (isEngineBusy()) return false;
+  const update = ensureYtdlpFresh(store, options);
+  ytdlpUpdatePromise = update.finally(() => { ytdlpUpdatePromise = null; });
+  const result = await ytdlpUpdatePromise;
+  ytdlpReadyError = nextEngineReadinessError(ytdlpReadyError, result);
+  if (!result.success || result.skipped) return false;
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('ytdlp-updated', result.version);
+  return true;
+}
+
+// YouTube changes often break an engine that is only a day old, so a failure is worth an early check.
+const refreshEngineForRecovery = () => refreshEngine({ maxAgeMs: 60 * 60 * 1000 });
+
+async function fetchYoutubeInfoWithRecovery(url) {
+  const nextAttempt = createYoutubeRetry({ refreshEngine: refreshEngineForRecovery });
+  let firstError = null;
+  let limitedInfo = null;
+  let options = {};
+  while (options) {
+    try {
+      return await fetchVideoInfo(url, 'youtube', options);
+    } catch (error) {
+      firstError ??= error;
+      limitedInfo ??= error.info;
+      console.warn(`[youtube-recovery] Metadata attempt failed: ${error.code || error.message}`);
+      options = await nextAttempt(error);
+    }
+  }
+  if (limitedInfo) return limitedInfo;
+  throw firstError;
+}
 
 async function fetchVideoInfoWithRecovery(url, platform) {
+  if (platform === 'youtube') return fetchYoutubeInfoWithRecovery(url);
   const maxAttempts = platform === 'tiktok' ? 3 : 1;
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
       return await fetchVideoInfo(url, platform);
     } catch (error) {
-      if (platform === 'youtube' && isYoutubeRecoveryError(error)) {
-        console.warn(`[youtube-recovery] Retrying metadata after ${error.code}`);
-        const recoveryArgs = await ensureYoutubeRecovery();
-        return fetchVideoInfo(url, platform, { recoveryArgs });
-      }
       if (platform !== 'tiktok' || error.code !== 'tiktok_challenge' || attempt === maxAttempts) {
         throw error;
       }
@@ -295,10 +333,8 @@ async function awaitYtdlpReady(url) {
     throw new Error(`Download engine unavailable: ${ytdlpReadyError}`);
   }
   if (detectPlatform(url || '') === 'youtube') {
+    // yt-dlp can usually manage without Deno, so a failed check is only logged.
     if (denoReadinessPromise) await denoReadinessPromise;
-    if (denoReadyError) {
-      throw new Error(`YouTube runtime unavailable: ${denoReadyError}`);
-    }
   }
 }
 
@@ -495,7 +531,9 @@ ipcMain.handle('start-download', async (event, options) => {
     ));
   }
 
-  let recoveryAttempted = false;
+  const nextYoutubeAttempt = createYoutubeRetry({ refreshEngine: refreshEngineForRecovery });
+  let firstFailure = null;
+  let retriesExhausted = false;
   let tiktokRecoveryAttempts = 0;
   let proc = null;
   const startDownloadAttempt = (attemptOptions = downloadOptions) => {
@@ -614,39 +652,22 @@ ipcMain.handle('start-download', async (event, options) => {
         }
       } catch { /* history/notification must never block the completion event */ }
       },
-      (errorMsg, diagnosis, failure) => {
+      function onFailure(errorMsg, diagnosis, failure) {
       const entry = activeDownloads.get(downloadId);
       const wasCancelled = entry?.cancelled;
 
-      if (
-        !wasCancelled
-        && platform === 'youtube'
-        && !recoveryAttempted
-        && isYoutubeRecoveryError(diagnosis)
-      ) {
-        recoveryAttempted = true;
-        console.warn(`[youtube-recovery] Retrying download after ${diagnosis.code}`);
-        ensureYoutubeRecovery()
-          .then(recoveryArgs => {
-            const current = activeDownloads.get(downloadId);
-            if (!current || current.cancelled) {
-              activeDownloads.delete(downloadId);
-              if (current?.cancelled && mainWindow && !mainWindow.isDestroyed()) {
-                mainWindow.webContents.send('download-cancelled', { id: downloadId });
-              }
-              return;
-            }
-            startDownloadAttempt({ ...downloadOptions, recoveryArgs });
-          })
-          .catch(error => {
-            activeDownloads.delete(downloadId);
-            if (mainWindow && !mainWindow.isDestroyed()) {
-              mainWindow.webContents.send('download-error', {
-                id: downloadId,
-                error: error.message || errorMsg,
-              });
-            }
-          });
+      if (!wasCancelled && platform === 'youtube' && diagnosis && !retriesExhausted) {
+        firstFailure ??= errorMsg;
+        nextYoutubeAttempt(diagnosis).catch(() => null).then((nextAttempt) => {
+          const current = activeDownloads.get(downloadId);
+          if (nextAttempt && current && !current.cancelled) {
+            console.warn(`[youtube-recovery] Retrying download after ${diagnosis.code}`);
+            startDownloadAttempt({ ...downloadOptions, ...nextAttempt });
+            return;
+          }
+          retriesExhausted = true;
+          onFailure(firstFailure, diagnosis, failure);
+        });
         return;
       }
 
@@ -878,16 +899,19 @@ async function startPhoneVideo(options, { onProgress, onComplete, onError }) {
 
   let cancelled = false;
   let proc = null;
-  let recoveryAttempted = false;
+  const nextYoutubeAttempt = createYoutubeRetry({ refreshEngine: refreshEngineForRecovery });
+  let firstFailure = null;
   let tiktokRecoveryAttempts = 0;
   const attempt = (attemptOptions = downloadOptions) => {
     proc = startDownload(attemptOptions, onProgress, onComplete, (message, diagnosis) => {
       if (cancelled) return;
-      if (platform === 'youtube' && !recoveryAttempted && isYoutubeRecoveryError(diagnosis)) {
-        recoveryAttempted = true;
-        ensureYoutubeRecovery()
-          .then((recoveryArgs) => { if (!cancelled) attempt({ ...downloadOptions, recoveryArgs }); })
-          .catch(error => onError(error.message || message, diagnosis?.code));
+      if (platform === 'youtube' && diagnosis) {
+        firstFailure ??= { message, code: diagnosis.code };
+        nextYoutubeAttempt(diagnosis).catch(() => null).then((nextAttempt) => {
+          if (cancelled) return;
+          if (nextAttempt) attempt({ ...downloadOptions, ...nextAttempt });
+          else onError(firstFailure.message, firstFailure.code);
+        });
         return;
       }
       if (platform === 'tiktok' && diagnosis?.code === 'tiktok_challenge' && tiktokRecoveryAttempts < 2) {
@@ -1445,13 +1469,11 @@ app.on('ready', () => {
 
   denoReadinessPromise = validateDenoRuntime({ packaged: app.isPackaged })
     .then((result) => {
-      denoReadyError = null;
       Sentry.setTag('deno_version', String(result.version));
       return result;
     })
     .catch((error) => {
-      denoReadyError = error?.message || 'Deno runtime validation failed';
-      console.error('[startup] YouTube runtime is not ready:', denoReadyError);
+      console.error('[startup] YouTube runtime is not ready:', error?.message || 'Deno runtime validation failed');
       return null;
     });
 
@@ -1469,7 +1491,6 @@ app.on('ready', () => {
         app.quit();
         return null;
       }
-      return result;
     }
     return ensureYtdlpFresh(store);
   })().then((result) => {
@@ -1504,6 +1525,11 @@ app.on('ready', () => {
   }).finally(() => {
     ytdlpUpdatePromise = null;
   });
+
+  // Phone Access keeps the app open for weeks, so checking only at launch leaves an old engine running.
+  setInterval(() => {
+    refreshEngine().catch(error => console.warn('[updater] background check failed:', error.message));
+  }, 60 * 60 * 1000).unref();
 
   mainWindow?.webContents.once('did-finish-load', () => {
     if (!pendingActivityResult) {

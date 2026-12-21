@@ -5,7 +5,7 @@ const { getDenoPath, getRuntimeManifestPath } = require('./utils');
 
 function runVersion(binPath) {
   return new Promise((resolve, reject) => {
-    execFile(binPath, ['--version'], { timeout: 10000 }, (error, stdout) => {
+    execFile(binPath, ['--version'], { timeout: 30000 }, (error, stdout) => {
       if (error) reject(error);
       else resolve(stdout);
     });
@@ -14,7 +14,7 @@ function runVersion(binPath) {
 
 function verifyCodeSignature(binPath) {
   return new Promise((resolve, reject) => {
-    execFile('/usr/bin/codesign', ['--verify', '--strict', '--verbose=2', binPath], { timeout: 10000 }, (error) => {
+    execFile('/usr/bin/codesign', ['--verify', '--strict', '--verbose=2', binPath], { timeout: 30000 }, (error) => {
       if (error) reject(error);
       else resolve();
     });

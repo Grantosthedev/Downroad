@@ -842,6 +842,13 @@
   /* ---------- The same surface renderer.js uses on desktop ---------- */
 
   const settings = { ...defaultSettings, ...readJson(SETTINGS_KEY, {}) };
+  // Same one-time repair as repairLoweredQuality on the Mac.
+  if (!settings.loweredQualityRepaired) {
+    const standard = ['best', 'audio', '720', '1080', '1440', '2160'];
+    if (!standard.includes(String(settings.quality))) settings.quality = 'best';
+    settings.loweredQualityRepaired = true;
+    writeJson(SETTINGS_KEY, settings);
+  }
 
   document.addEventListener('DOMContentLoaded', () => {
     const urlInput = document.getElementById('urlInput');

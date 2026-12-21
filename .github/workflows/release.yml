@@ -80,9 +80,10 @@ jobs:
           curl --fail --silent http://127.0.0.1:44167/ping
           "$RESOURCES/yt-dlp_macos" \
             --plugin-dirs "$RESOURCES/yt-dlp-plugins" \
-            --extractor-args "youtube:player_client=mweb" \
+            --extractor-args "youtube:player_client=tv_simply,web_embedded" \
             --extractor-args "youtubepot-bgutilhttp:base_url=http://127.0.0.1:44167" \
             --js-runtimes "deno:$RESOURCES/deno" \
+            -f "bestvideo[height>=1080]/best[height>=1080]" \
             --simulate --no-playlist "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
           kill "$POT_PID"
           wait "$POT_PID" || true

@@ -139,6 +139,13 @@ function sanitizeFilename(name) {
   return safe || 'download';
 }
 
+// The app used to save a video's fallback quality as the new default, dropping it a step at a time.
+// Heights below 720 or between the standard ones almost always came from that, not from a choice.
+function repairLoweredQuality(quality) {
+  if (!/^\d+$/.test(String(quality))) return quality;
+  return ['720', '1080', '1440', '2160'].includes(String(quality)) ? quality : 'best';
+}
+
 function getResourcePath(...segments) {
   if (app.isPackaged) {
     return path.join(process.resourcesPath, ...segments);
@@ -270,6 +277,7 @@ module.exports = {
   normalizeXURL,
   normalizePlatformURL,
   sanitizeFilename,
+  repairLoweredQuality,
   getYtdlpPath,
   getBundledYtdlpPath,
   getUserBinDir,
